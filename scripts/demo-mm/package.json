@@ -1,0 +1,13 @@
+{
+  "name": "callbook-exchange-demo-mm",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node counterparty-bot.ts"
+  },
+  "dependencies": {
+    "@zama-fhe/sdk": "3.9.2",
+    "viem": "^2.21.0"
+  }
+}

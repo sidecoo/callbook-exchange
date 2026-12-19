@@ -7,6 +7,7 @@ import {
 } from "../contracts/abi";
 import { RECORDED_24_BATCHES, type RecordedBatch } from "../data/batches24";
 import type { BrowserFheSession, LiveFheSdkStatus } from "../lib/fheSdk";
+import { ZERO_HANDLE } from "../lib/fheSdk";
 import type { WasmThreadingStatus } from "../lib/isolation";
 import {
   buildLadderTicks,
@@ -26,12 +27,18 @@ import {
   buildFundingHelperTxs,
   buildGrantViewerAccessTx,
   buildRollTx,
+  buildSetOperatorTx,
   buildSettleTx,
   buildSubmitOrderTx,
+  readConfidentialBalanceHandles,
+  readLiveBatchFull,
   readLiveBatchHandles,
   readLiveMarketState,
+  readLiveOrderReceipt,
+  readOperatorStatus,
   sendPreparedTransaction,
   type LiveMarketSnapshot,
+  type LiveOrderReceiptSnapshot,
   type WalletSession,
 } from "../lib/wallet";
 import type { AppMode } from "./TopBar";
@@ -95,10 +102,38 @@ export function TradingDesk({
   const [cwBnbAddressInput, setCwBnbAddressInput] = useState<string>(CHAIN_97_ADDRESSES.ConfidentialWBNB);
   const [relayerUrlInput, setRelayerUrlInput] = useState<string>("https://relayer.testnet.zama.org");
   const [isEncryptingOrder, setIsEncryptingOrder] = useState<boolean>(false);
+  const [encryptElapsedSec, setEncryptElapsedSec] = useState<number>(0);
   const [liveSnapshot, setLiveSnapshot] = useState<LiveMarketSnapshot | null>(null);
   const [liveStatusMsg, setLiveStatusMsg] = useState<string>(
     `Live on BSC Testnet (Chain 97, block 149,224,316): TwoSidedMarket ${CHAIN_97_ADDRESSES.TwoSidedMarket}, ConfidentialWBNB ${CHAIN_97_ADDRESSES.ConfidentialWBNB}, MarketFactory ${CHAIN_97_ADDRESSES.MarketFactory}. Click "Read Chain 97 State" to query the live book.`
   );
+
+  // Operator expiry & live status (ERC-7984 time-bounded operators)
+  const [operatorDurationDays, setOperatorDurationDays] = useState<number>(1);
+  const [operatorStatus, setOperatorStatus] = useState<{ quoteOperator: boolean; baseOperator: boolean } | null>(null);
+
+  // Live EIP-712 userDecrypt state (shielded balances + on-chain order receipt + price improvement)
+  const [liveReceiptSnap, setLiveReceiptSnap] = useState<LiveOrderReceiptSnapshot | null>(null);
+  const [liveReceiptClear, setLiveReceiptClear] = useState<{
+    limit: number | null;
+    limitPriceUsd: number | null;
+    clearingPriceUsd: number | null;
+    requested: number | null;
+    q: number | null;
+    escrow: number | null;
+    fill: number | null;
+    payment: number | null;
+    refund: number | null;
+    surplusRawUsdc: number | null;
+    decryptMs: number;
+  } | null>(null);
+  const [liveBalancesClear, setLiveBalancesClear] = useState<{
+    cUsdcRaw: number | null;
+    cWbnbLots: number | null;
+    decryptMs: number;
+  } | null>(null);
+  const [isUserDecrypting, setIsUserDecrypting] = useState<boolean>(false);
+  const [decryptNotice, setDecryptNotice] = useState<string | null>(null);
 
   // Order ticket state
   const [side, setSide] = useState<"buy" | "sell">("buy");
@@ -185,6 +220,29 @@ export function TradingDesk({
     }, 1000);
     return () => window.clearInterval(timer);
   }, [mode, replayState]);
+
+  // Honest elapsed timer while browser WASM encrypts (euint64 q, euint8 L)
+  useEffect(() => {
+    if (!isEncryptingOrder) {
+      setEncryptElapsedSec(0);
+      return;
+    }
+    const started = performance.now();
+    const timer = window.setInterval(() => {
+      setEncryptElapsedSec(Number(((performance.now() - started) / 1000).toFixed(1)));
+    }, 200);
+    return () => window.clearInterval(timer);
+  }, [isEncryptingOrder]);
+
+  // Refresh live operator status when wallet connects in Testnet mode
+  useEffect(() => {
+    if (mode !== "testnet" || !wallet?.isTestnet97 || !isAddress(marketAddressInput) || !isAddress(cwBnbAddressInput)) {
+      return;
+    }
+    void readOperatorStatus(marketAddressInput as Address, cwBnbAddressInput as Address, wallet.address)
+      .then(setOperatorStatus)
+      .catch(() => undefined);
+  }, [mode, wallet, marketAddressInput, cwBnbAddressInput]);
 
   const parsedLots = Math.max(1, Math.min(Number.parseInt(lotsInput || "0", 10) || 1, 1_000_000));
   const selectedTick = ladderTicks[selectedLevel] ?? ladderTicks[Math.floor(ladderTicks.length / 2)] ?? {
@@ -616,11 +674,19 @@ export function TradingDesk({
     pushLog(`[Replay] Wrapped ${bnbVal} tBNB -> ${formatLots(lotsAdded)} lots cWBNB in one transaction.`);
   };
 
-  // RT-04: Explicit setOperator() approval step for cUSDCMock and cWBNB
-  const handleApproveOperators = async () => {
+  // RT-04: Explicit setOperator() approval step with selectable expiry (24h / 7d / 30d) + Revoke (until = 0)
+  const handleApproveOperators = async (revoke = false) => {
     if (mode === "replay") {
-      setFundingLog("[Replay] Simulated setOperator(market, now + 30d) for both cUSDCMock and cWBNB.");
-      pushLog("[Replay] ERC-7984 operator allowance granted for cUSDCMock and cWBNB.");
+      setFundingLog(
+        revoke
+          ? "[Replay] Simulated setOperator(market, 0) revocation for cUSDCMock and cWBNB."
+          : `[Replay] Simulated setOperator(market, now + ${operatorDurationDays}d) for both cUSDCMock and cWBNB.`
+      );
+      pushLog(
+        revoke
+          ? "[Replay] ERC-7984 operator allowance revoked."
+          : `[Replay] ERC-7984 operator allowance granted (${operatorDurationDays}d).`
+      );
       return;
     }
     const session = requireChain97Wallet();
@@ -629,26 +695,177 @@ export function TradingDesk({
       setFundingLog("Enter both TwoSidedMarket and ConfidentialWBNB addresses on chain 97 to call setOperator().");
       return;
     }
-    const txs = buildFundingHelperTxs({
-      recipient: session.address,
-      usdcAmountRaw: 0n,
-      cwBnbAddress: cwBnbAddressInput as Address,
-      nativeBnbWei: 0n,
-      marketAddress: marketAddressInput as Address,
-    });
+    const until = revoke ? 0 : Math.floor(Date.now() / 1000) + operatorDurationDays * 86_400;
+    const marketAddr = marketAddressInput as Address;
+    const cwBnbAddr = cwBnbAddressInput as Address;
     try {
-      setFundingLog("Step 1/2: Authorizing TwoSidedMarket as operator on cUSDCMock...");
-      if (txs.approveOperatorQuote) {
-        await sendPreparedTransaction(session.address, txs.approveOperatorQuote);
-      }
-      setFundingLog("Step 2/2: Authorizing TwoSidedMarket as operator on cWBNB...");
-      if (txs.approveOperatorBase) {
-        const h2 = await sendPreparedTransaction(session.address, txs.approveOperatorBase);
-        setFundingLog(`Operator approvals confirmed on cUSDCMock & cWBNB (${shortenHash(h2)}).`);
-      }
+      setFundingLog(
+        revoke
+          ? "Step 1/2: Revoking TwoSidedMarket operator on cUSDCMock (until=0)..."
+          : `Step 1/2: Authorizing TwoSidedMarket on cUSDCMock (${operatorDurationDays}d)...`
+      );
+      await sendPreparedTransaction(
+        session.address,
+        buildSetOperatorTx(CHAIN_97_ADDRESSES.cUSDCMock as Address, marketAddr, until)
+      );
+      setFundingLog(
+        revoke
+          ? "Step 2/2: Revoking TwoSidedMarket operator on cWBNB (until=0)..."
+          : `Step 2/2: Authorizing TwoSidedMarket on cWBNB (${operatorDurationDays}d)...`
+      );
+      const h2 = await sendPreparedTransaction(
+        session.address,
+        buildSetOperatorTx(cwBnbAddr, marketAddr, until)
+      );
+      setFundingLog(
+        revoke
+          ? `Operator permissions revoked on cUSDCMock & cWBNB (${shortenHash(h2)}).`
+          : `Operator approvals confirmed (${operatorDurationDays}d) on cUSDCMock & cWBNB (${shortenHash(h2)}).`
+      );
+      const status = await readOperatorStatus(marketAddr, cwBnbAddr, session.address);
+      setOperatorStatus(status);
     } catch (err) {
       setFundingLog(err instanceof Error ? err.message : "setOperator() cancelled.");
     }
+  };
+
+  // Live EIP-712 userDecrypt for wallet's shielded ERC-7984 balances (cUSDCMock + cWBNB)
+  const handleDecryptMyBalances = async () => {
+    if (!wallet || !wallet.isTestnet97) {
+      setDecryptNotice("Connect a BSC Testnet (chain 97) wallet first.");
+      return;
+    }
+    if (!fheSession || liveFheSdkStatus !== "ready" || !fheSession.signerAddress) {
+      setDecryptNotice("Click 'Initialize @zama-fhe/sdk (Chain 97)' with your connected wallet first.");
+      return;
+    }
+    if (!isAddress(cwBnbAddressInput)) {
+      setDecryptNotice("Enter a valid ConfidentialWBNB address first.");
+      return;
+    }
+    setIsUserDecrypting(true);
+    setDecryptNotice("Requesting 0-gas EIP-712 UserDecrypt permit (1-day TTL) and decrypting cUSDCMock + cWBNB balances...");
+    try {
+      const handles = await readConfidentialBalanceHandles(cwBnbAddressInput as Address, wallet.address);
+      const { values, decryptMs } = await fheSession.userDecryptHandles([
+        { encryptedValue: handles.cUsdcHandle, contractAddress: CHAIN_97_ADDRESSES.cUSDCMock as Address },
+        { encryptedValue: handles.cWbnbHandle, contractAddress: cwBnbAddressInput as Address },
+      ]);
+      const cUsdcVal = values[handles.cUsdcHandle];
+      const cWbnbVal = values[handles.cWbnbHandle];
+      setLiveBalancesClear({
+        cUsdcRaw: typeof cUsdcVal === "bigint" ? Number(cUsdcVal) : null,
+        cWbnbLots: typeof cWbnbVal === "bigint" ? Number(cWbnbVal) : null,
+        decryptMs,
+      });
+      setDecryptNotice(`Decrypted shielded ERC-7984 balances in ${decryptMs} ms via Zama KMS.`);
+      pushLog(`[Chain 97] EIP-712 userDecrypt balances succeeded (${decryptMs} ms).`);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "User decryption failed.";
+      setDecryptNotice(`Balance decryption failed: ${msg}`);
+      pushLog(`[Chain 97] Balance userDecrypt failed: ${msg}`);
+    } finally {
+      setIsUserDecrypting(false);
+    }
+  };
+
+  // Live EIP-712 userDecrypt for an on-chain order receipt (works for BOTH order owner and disclose() viewer!)
+  const handleInspectAndDecryptOrder = async () => {
+    if (!isAddress(marketAddressInput)) {
+      setDecryptNotice("Enter a valid TwoSidedMarket address first.");
+      return;
+    }
+    const orderIdNum = Number.parseInt(liveClaimOrderIdInput || "0", 10);
+    if (!Number.isInteger(orderIdNum) || orderIdNum < 0) {
+      setDecryptNotice("Enter a valid non-negative integer Order ID.");
+      return;
+    }
+    setIsUserDecrypting(true);
+    setDecryptNotice(`Reading on-chain receipt(${orderIdNum}) handles from BSC Testnet...`);
+    try {
+      const marketAddr = marketAddressInput as Address;
+      const snap = await readLiveOrderReceipt(marketAddr, BigInt(orderIdNum));
+      setLiveReceiptSnap(snap);
+      if (!fheSession || liveFheSdkStatus !== "ready" || !fheSession.signerAddress) {
+        setLiveReceiptClear(null);
+        setDecryptNotice(
+          `Loaded Order #${orderIdNum} (Batch #${snap.batch}, ${snap.buy ? "BUY" : "SELL"}, ${snap.claimed ? "CLAIMED" : "PENDING CLAIM"}). Connect wallet & initialize @zama-fhe/sdk to decrypt private fields via EIP-712.`
+        );
+        return;
+      }
+
+      const h = snap.handles;
+      const pairs = [
+        { encryptedValue: h.limit, contractAddress: marketAddr },
+        { encryptedValue: h.requested, contractAddress: marketAddr },
+        { encryptedValue: h.q, contractAddress: marketAddr },
+        { encryptedValue: h.escrow, contractAddress: marketAddr },
+        { encryptedValue: h.fill, contractAddress: marketAddr },
+        { encryptedValue: h.payment, contractAddress: marketAddr },
+        { encryptedValue: h.refund, contractAddress: marketAddr },
+      ];
+      setDecryptNotice(`Decrypting Order #${orderIdNum} handles via Zama KMS EIP-712 userDecrypt...`);
+      const [{ values, decryptMs }, batchFull] = await Promise.all([
+        fheSession.userDecryptHandles(pairs),
+        readLiveBatchFull(marketAddr, BigInt(snap.batch)).catch(() => null),
+      ]);
+
+      const toNum = (handle: string): number | null => {
+        if (!handle || handle === ZERO_HANDLE) return null;
+        const v = values[handle];
+        return typeof v === "bigint" ? Number(v) : null;
+      };
+
+      const limit = toNum(h.limit);
+      const fill = snap.claimed ? toNum(h.fill) : null;
+      const payment = snap.claimed ? toNum(h.payment) : null;
+      const refund = snap.claimed ? toNum(h.refund) : null;
+      const limitPriceUsd =
+        limit !== null && batchFull && batchFull.prices[limit] !== undefined ? batchFull.prices[limit] : null;
+      const clearingPriceUsd =
+        batchFull && batchFull.state === "SETTLED" && batchFull.result.ok
+          ? batchFull.prices[batchFull.result.k] ?? null
+          : null;
+
+      let surplusRawUsdc: number | null = null;
+      if (fill !== null && fill > 0 && limitPriceUsd !== null && clearingPriceUsd !== null) {
+        surplusRawUsdc = snap.buy
+          ? Math.max(0, (limitPriceUsd - clearingPriceUsd) * fill)
+          : Math.max(0, (clearingPriceUsd - limitPriceUsd) * fill);
+      }
+
+      setLiveReceiptClear({
+        limit,
+        limitPriceUsd,
+        clearingPriceUsd,
+        requested: toNum(h.requested),
+        q: toNum(h.q),
+        escrow: toNum(h.escrow),
+        fill,
+        payment,
+        refund,
+        surplusRawUsdc,
+        decryptMs,
+      });
+      setDecryptNotice(`Decrypted Order #${orderIdNum} in ${decryptMs} ms via EIP-712 userDecrypt.`);
+      pushLog(`[Chain 97] userDecrypt(Order #${orderIdNum}) succeeded in ${decryptMs} ms.`);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Order userDecrypt failed.";
+      setLiveReceiptClear(null);
+      setDecryptNotice(`Decryption rejected or failed: ${msg}`);
+      pushLog(`[Chain 97] userDecrypt(Order #${orderIdNum}) failed: ${msg}`);
+    } finally {
+      setIsUserDecrypting(false);
+    }
+  };
+
+  const handleForgetPermits = async () => {
+    if (!fheSession) return;
+    await fheSession.clearPermits();
+    setLiveReceiptClear(null);
+    setLiveBalancesClear(null);
+    setDecryptNotice("Cleared local IndexedDB EIP-712 permits and cached FHE key material.");
+    pushLog("[Chain 97] Cleared local FHE permits & key cache.");
   };
 
   return (
@@ -720,26 +937,38 @@ export function TradingDesk({
               <span>Browser FHE Runtime (@zama-fhe/sdk 3.9.2)</span>
               <div className="mono muted-inline">
                 {liveFheSdkStatus === "ready" && fheSession
-                  ? `Ready on Chain 97 (${fheSession.initMs} ms init · Web Worker offload)`
+                  ? `Ready on Chain 97 (${fheSession.initMs} ms · ${fheSession.usedCachedKey ? "IndexedDB key cache" : "fresh key"} · ${fheSession.signerAddress ? "userDecrypt enabled" : "encrypt/publicDecrypt only"})`
                   : liveFheSdkStatus === "loading"
-                    ? "Downloading Zama FHE key & initializing Web Worker..."
+                    ? "Downloading/verifying Zama FHE key & initializing Web Worker..."
                     : liveFheSdkStatus === "error"
                       ? `Init failed: ${liveFheSdkError ?? "relayer unreachable"}`
                       : "Not initialized (fail-closed until explicitly initialized)"}
               </div>
             </div>
-            <button
-              type="button"
-              className="btn btn-secondary"
-              disabled={liveFheSdkStatus === "loading"}
-              onClick={() => void onInitFheSdk(relayerUrlInput)}
-            >
-              {liveFheSdkStatus === "loading"
-                ? "Initializing SDK..."
-                : liveFheSdkStatus === "ready"
-                  ? "Re-Initialize Zama SDK"
-                  : "Initialize @zama-fhe/sdk (Chain 97)"}
-            </button>
+            <div style={{ display: "flex", gap: "0.5rem", alignItems: "flex-end" }}>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                disabled={liveFheSdkStatus === "loading"}
+                onClick={() => void onInitFheSdk(relayerUrlInput)}
+              >
+                {liveFheSdkStatus === "loading"
+                  ? "Initializing SDK..."
+                  : liveFheSdkStatus === "ready"
+                    ? "Re-Initialize Zama SDK"
+                    : "Initialize @zama-fhe/sdk (Chain 97)"}
+              </button>
+              {fheSession && (
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => void handleForgetPermits()}
+                  title="Wipe 1-day EIP-712 permits and cached FHE key material from IndexedDB"
+                >
+                  Forget Permits
+                </button>
+              )}
+            </div>
           </div>
 
           <div className="e2e-flow-guide">
@@ -1067,7 +1296,7 @@ export function TradingDesk({
                   ? liveFheSdkStatus !== "ready"
                     ? "Live Submit Disabled (Initialize @zama-fhe/sdk First)"
                     : isEncryptingOrder
-                      ? "Encrypting Order via @zama-fhe/sdk..."
+                      ? `Encrypting in Browser WASM (${encryptElapsedSec.toFixed(1)}s elapsed)...`
                       : side === "buy"
                         ? `Encrypt & Submit Live Buy (${formatUsdPrice(selectedTick.price)})`
                         : `Encrypt & Submit Live Sell (${formatUsdPrice(selectedTick.price)})`
@@ -1094,9 +1323,42 @@ export function TradingDesk({
               Privacy note: ERC-20 wrap amounts are public on-chain. Shield round numbers well before the batch window, then call <code>setOperator()</code> on both wrappers so <code>TwoSidedMarket</code> can escrow orders.
             </p>
             <div className="balance-strip mono">
-              <span>Shielded Quote: {formatRawUsdc(wrappedUsdcRawBalance)}</span>
-              <span>Shielded Base: {formatLots(wrappedBnbLots)} lots cWBNB</span>
+              <span>
+                Shielded Quote:{" "}
+                {mode === "testnet"
+                  ? liveBalancesClear?.cUsdcRaw !== null && liveBalancesClear?.cUsdcRaw !== undefined
+                    ? formatRawUsdc(liveBalancesClear.cUsdcRaw)
+                    : "•••••• (encrypted)"
+                  : formatRawUsdc(wrappedUsdcRawBalance)}
+              </span>
+              <span>
+                Shielded Base:{" "}
+                {mode === "testnet"
+                  ? liveBalancesClear?.cWbnbLots !== null && liveBalancesClear?.cWbnbLots !== undefined
+                    ? `${formatLots(liveBalancesClear.cWbnbLots)} lots cWBNB`
+                    : "•••••• (encrypted)"
+                  : `${formatLots(wrappedBnbLots)} lots cWBNB`}
+              </span>
             </div>
+
+            {mode === "testnet" && (
+              <div style={{ marginBottom: "0.75rem", display: "flex", gap: "0.5rem", alignItems: "center", flexWrap: "wrap" }}>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  disabled={isUserDecrypting}
+                  onClick={() => void handleDecryptMyBalances()}
+                >
+                  {isUserDecrypting ? "Decrypting via KMS..." : "Unlock Balances (0-Gas EIP-712 Permit)"}
+                </button>
+                {operatorStatus && (
+                  <span className="mono muted-inline">
+                    Operator: cUSDCMock={operatorStatus.quoteOperator ? "ACTIVE" : "OFF"} · cWBNB=
+                    {operatorStatus.baseOperator ? "ACTIVE" : "OFF"}
+                  </span>
+                )}
+              </div>
+            )}
 
             <div className="funding-grid">
               <div className="funding-box">
@@ -1136,9 +1398,33 @@ export function TradingDesk({
               </div>
             </div>
 
-            <div style={{ marginTop: "0.75rem" }}>
-              <button type="button" className="btn btn-secondary btn-block" onClick={handleApproveOperators}>
-                Approve Market Operator (setOperator on cUSDCMock + cWBNB)
+            <div style={{ marginTop: "0.75rem", display: "flex", gap: "0.5rem", flexWrap: "wrap", alignItems: "center" }}>
+              <select
+                aria-label="ERC-7984 operator duration"
+                className="input mono"
+                style={{ width: "auto" }}
+                value={operatorDurationDays}
+                onChange={(e) => setOperatorDurationDays(Number(e.target.value))}
+              >
+                <option value={1}>24 hours</option>
+                <option value={7}>7 days</option>
+                <option value={30}>30 days</option>
+              </select>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                style={{ flex: 1 }}
+                onClick={() => void handleApproveOperators(false)}
+              >
+                Approve Operator ({operatorDurationDays}d)
+              </button>
+              <button
+                type="button"
+                className="btn btn-danger btn-sm"
+                onClick={() => void handleApproveOperators(true)}
+                title="Revoke ERC-7984 operator rights immediately (until = 0)"
+              >
+                Revoke
               </button>
             </div>
 
@@ -1162,7 +1448,7 @@ export function TradingDesk({
 
             {mode === "testnet" ? (
               <div className="viewer-grant-box" style={{ marginTop: 0 }}>
-                <label htmlFor="live-order-id">On-Chain Order ID (Chain 97)</label>
+                <label htmlFor="live-order-id">On-Chain Order ID (Owner or Disclosed Auditor · Chain 97)</label>
                 <div className="input-action-row">
                   <input
                     id="live-order-id"
@@ -1172,6 +1458,14 @@ export function TradingDesk({
                     value={liveClaimOrderIdInput}
                     onChange={(e) => setLiveClaimOrderIdInput(e.target.value)}
                   />
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    disabled={isUserDecrypting}
+                    onClick={() => void handleInspectAndDecryptOrder()}
+                  >
+                    {isUserDecrypting ? "Decrypting..." : "Inspect & Decrypt"}
+                  </button>
                   <button
                     type="button"
                     className="btn btn-secondary btn-sm"
@@ -1187,6 +1481,70 @@ export function TradingDesk({
                     claimRefund(id)
                   </button>
                 </div>
+
+                {liveReceiptSnap && (
+                  <div className="receipt-card selected" style={{ marginTop: "0.65rem" }}>
+                    <div className="receipt-top mono">
+                      <span>
+                        Order #{liveReceiptSnap.orderId} · Batch #{liveReceiptSnap.batch} ·{" "}
+                        <strong className={liveReceiptSnap.buy ? "text-bid" : "text-ask"}>
+                          {liveReceiptSnap.buy ? "BUY" : "SELL"}
+                        </strong>
+                      </span>
+                      <span className="muted-inline">
+                        {liveReceiptSnap.claimed ? "CLAIMED" : "PENDING CLAIM"}
+                      </span>
+                    </div>
+                    <div className="receipt-meta mono">
+                      <span>Owner: {shortenHash(liveReceiptSnap.owner, 6, 4)}</span>
+                      <span>Viewers ({liveReceiptSnap.viewers.length}/3)</span>
+                    </div>
+                    {liveReceiptClear ? (
+                      <div className="decrypted-box mono">
+                        <span>
+                          Limit: L{liveReceiptClear.limit ?? "?"}{" "}
+                          {liveReceiptClear.limitPriceUsd !== null ? `($${liveReceiptClear.limitPriceUsd})` : ""} · Qty:{" "}
+                          {liveReceiptClear.q !== null ? `${formatLots(liveReceiptClear.q)} lots` : "••••••"}
+                        </span>
+                        <span>
+                          Fill:{" "}
+                          {liveReceiptSnap.claimed && liveReceiptClear.fill !== null
+                            ? `${formatLots(liveReceiptClear.fill)} lots`
+                            : "Pending Claim"}
+                          {" · "}
+                          Refund:{" "}
+                          {liveReceiptSnap.claimed && liveReceiptClear.refund !== null
+                            ? liveReceiptSnap.buy
+                              ? formatRawUsdc(liveReceiptClear.refund)
+                              : `${formatLots(liveReceiptClear.refund)} lots cWBNB`
+                            : "Pending Claim"}
+                        </span>
+                        {liveReceiptClear.surplusRawUsdc !== null && liveReceiptClear.clearingPriceUsd !== null && (
+                          <span>
+                            Uniform p*=${liveReceiptClear.clearingPriceUsd} · Price Improvement:{" "}
+                            <strong>+{formatRawUsdc(liveReceiptClear.surplusRawUsdc)}</strong>
+                          </span>
+                        )}
+                      </div>
+                    ) : (
+                      <div className="decrypted-box mono">
+                        <span>q handle: {shortenHash(liveReceiptSnap.handles.q, 10, 6)} (••••••)</span>
+                        <span>
+                          fill handle:{" "}
+                          {liveReceiptSnap.handles.fill === ZERO_HANDLE
+                            ? "Pending Claim (uninitialized 0x0 handle)"
+                            : `${shortenHash(liveReceiptSnap.handles.fill, 10, 6)} (••••••)`}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {decryptNotice && (
+                  <p className="inline-feedback mono" role="status">
+                    {decryptNotice}
+                  </p>
+                )}
               </div>
             ) : (
               <div className="receipts-list">

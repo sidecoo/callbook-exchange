@@ -1,0 +1,12 @@
+# Callbook Exchange
+> Admin-free, oracle-free continuous two-sided confidential batch exchange on BNB Smart Chain (Zama FHEVM + OpenZeppelin ERC-7984).
+
+- Web Terminal (static, zero backend): https://callbook.sidecoo.com
+- Agent Skill Instructions: https://callbook.sidecoo.com/skill.md
+- Source Code: https://github.com/sidecoo/callbook-exchange
+- Network: BSC Testnet (chainId 97)
+- TwoSidedMarket (cWBNB/cUSDCMock): 0xD0D4DEa970Ff4a908A964d094aCf84D79840301E
+- ConfidentialWBNB (cWBNB): 0xA4F5dD56813f1AC0d1382cFBB8f298714e2031D4
+- MarketFactory: 0x5F10600E297839cC0BeCDF0e7730ec65aC602c2c
+- Official Zama cUSDCMock: 0xbD875FBC6048461f703691793049Da082CeF9e78
+- Selective Disclosure: Agents call disclose(orderId, viewer) on-chain (up to 3 viewers); authorized humans/auditors decrypt via 0-gas EIP-712 userDecrypt directly in the browser without any backend.

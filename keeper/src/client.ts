@@ -3,6 +3,7 @@ import {
   createWalletClient,
   http,
   isHex,
+  parseAbi,
   type Address,
   type Chain,
   type Hex,
@@ -27,13 +28,179 @@ export interface LiveClientConfig {
   privateKey: Hex;
   payoutAddress?: Address;
   relayerUrl: string;
+  kmsVerifierAddress?: Address;
+  minGasPriceWei?: bigint;
   rpcTimeoutMs?: number;
   relayerTimeoutMs?: number;
   receiptTimeoutMs?: number;
   maxCachedBatches?: number;
 }
 
+export const DEFAULT_KMS_VERIFIER_CHAIN_97: Address = "0x1F7CAD0c05fDED5F988683AdfDB4F242b310cdcB";
+export const DEFAULT_MIN_GAS_PRICE_CHAIN_97 = 100_000_000n; // 0.1 gwei minimum on BSC Testnet
+
 const MULTICALL_CHUNK_SIZE = 100;
+const KMS_CONTEXT_TTL_MS = 15 * 60 * 1000;
+const KMS_VERIFIER_ABI = parseAbi(["function getCurrentKmsContextId() view returns (uint256)"]);
+
+export function encodeKmsExtraDataV1(contextId: bigint): { requestExtraData: Hex; proofExtraData: Hex } {
+  if (contextId === 0n) {
+    return { requestExtraData: "0x00", proofExtraData: "0x" };
+  }
+  const hex = `0x01${contextId.toString(16).padStart(64, "0")}` as Hex;
+  return { requestExtraData: hex, proofExtraData: hex };
+}
+
+export function assemblePublicDecryptionProof(
+  signatures: readonly string[],
+  proofExtraData: Hex,
+): Hex {
+  if (signatures.length === 0 || signatures.length > 255) {
+    throw new Error(`Invalid KMS signature count: ${signatures.length}`);
+  }
+  const countHex = signatures.length.toString(16).padStart(2, "0");
+  const sigsHex = signatures
+    .map((s) => {
+      const clean = s.startsWith("0x") ? s.slice(2) : s;
+      if (clean.length !== 130 || !/^[0-9a-fA-F]+$/.test(clean)) {
+        throw new Error(`Invalid KMS signature length (${clean.length} hex chars)`);
+      }
+      return clean;
+    })
+    .join("");
+  const extraClean = proofExtraData.startsWith("0x") ? proofExtraData.slice(2) : proofExtraData;
+  return `0x${countHex}${sigsHex}${extraClean}` as Hex;
+}
+
+export interface RelayerV2DecryptOptions {
+  relayerUrl: string;
+  handles: readonly `0x${string}`[];
+  requestExtraData: Hex;
+  proofExtraData: Hex;
+  timeoutMs?: number;
+  pollIntervalMs?: number;
+  fetchFn?: typeof fetch;
+}
+
+/**
+ * Zama Relayer v2 async public-decrypt client (POST /v2/public-decrypt -> 202 jobId -> GET poll -> assembled proof).
+ */
+export async function fetchRelayerV2PublicDecrypt(opts: RelayerV2DecryptOptions): Promise<DecryptionBundle> {
+  const fetchFn = opts.fetchFn ?? fetch;
+  const baseUrl = opts.relayerUrl.replace(/\/$/, "");
+  const endpoint = `${baseUrl}/v2/public-decrypt`;
+  const timeoutMs = opts.timeoutMs ?? 60_000;
+  const defaultPollMs = opts.pollIntervalMs ?? 1_500;
+  const deadlineAt = Date.now() + timeoutMs;
+
+  const sleep = async (ms: number) => {
+    const remaining = deadlineAt - Date.now();
+    if (remaining <= 0) throw new Error("Relayer v2 public-decrypt timeout");
+    await new Promise((r) => setTimeout(r, Math.min(ms, remaining)));
+  };
+
+  const parseRetryAfterMs = (resp: Response, fallbackMs: number): number => {
+    const raw = resp.headers.get("retry-after");
+    if (!raw) return fallbackMs;
+    const secs = Number(raw);
+    if (Number.isFinite(secs) && secs >= 0) return Math.max(500, Math.min(10_000, Math.round(secs * 1000)));
+    return fallbackMs;
+  };
+
+  // Phase 1: POST /v2/public-decrypt to enqueue job
+  let jobId: string | null = null;
+  let postAttempt = 0;
+  while (Date.now() < deadlineAt && !jobId) {
+    postAttempt += 1;
+    const remaining = Math.max(2_000, deadlineAt - Date.now());
+    const resp = await fetchFn(endpoint, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      signal: AbortSignal.timeout(Math.min(15_000, remaining)),
+      body: JSON.stringify({
+        ciphertextHandles: [...opts.handles],
+        extraData: opts.requestExtraData,
+      }),
+    });
+
+    if (resp.status === 202) {
+      const body = (await resp.json()) as { result?: { jobId?: unknown } };
+      if (typeof body?.result?.jobId !== "string" || body.result.jobId.length === 0) {
+        throw new Error("Relayer v2 public-decrypt 202 missing result.jobId");
+      }
+      jobId = body.result.jobId;
+      await sleep(parseRetryAfterMs(resp, defaultPollMs));
+      break;
+    }
+
+    if (resp.status === 429 || resp.status === 503) {
+      const waitMs = parseRetryAfterMs(resp, Math.min(8_000, defaultPollMs * postAttempt));
+      await sleep(waitMs);
+      continue;
+    }
+
+    const errText = await resp.text().catch(() => "");
+    throw new Error(`Relayer v2 public-decrypt POST HTTP ${resp.status}: ${errText.slice(0, 200)}`);
+  }
+
+  if (!jobId) {
+    throw new Error("Relayer v2 public-decrypt timeout before jobId issued");
+  }
+
+  // Phase 2: Poll GET /v2/public-decrypt/{jobId}
+  const jobUrl = `${endpoint}/${encodeURIComponent(jobId)}`;
+  let pollAttempt = 0;
+  while (Date.now() < deadlineAt) {
+    pollAttempt += 1;
+    const remaining = Math.max(2_000, deadlineAt - Date.now());
+    const resp = await fetchFn(jobUrl, {
+      method: "GET",
+      signal: AbortSignal.timeout(Math.min(15_000, remaining)),
+    });
+
+    if (resp.status === 200) {
+      const body = (await resp.json()) as {
+        status?: unknown;
+        result?: { decryptedValue?: unknown; signatures?: unknown; extraData?: unknown };
+      };
+      const res = body?.result;
+      if (
+        body?.status !== "succeeded" ||
+        typeof res?.decryptedValue !== "string" ||
+        !Array.isArray(res?.signatures) ||
+        res.signatures.length === 0
+      ) {
+        throw new Error("Relayer v2 public-decrypt 200 response missing decryptedValue or signatures");
+      }
+      const cleartexts = (
+        res.decryptedValue.startsWith("0x") ? res.decryptedValue : `0x${res.decryptedValue}`
+      ) as Hex;
+      if (!isHex(cleartexts) || cleartexts.length < 4) {
+        throw new Error("Relayer v2 public-decrypt returned malformed decryptedValue hex");
+      }
+      const proof = assemblePublicDecryptionProof(
+        res.signatures.map(String),
+        opts.proofExtraData,
+      );
+      return { cleartexts, proof };
+    }
+
+    if (resp.status === 202) {
+      await sleep(parseRetryAfterMs(resp, defaultPollMs));
+      continue;
+    }
+
+    if (resp.status === 503 || resp.status === 429) {
+      await sleep(parseRetryAfterMs(resp, Math.min(8_000, defaultPollMs * Math.min(pollAttempt, 4))));
+      continue;
+    }
+
+    const errText = await resp.text().catch(() => "");
+    throw new Error(`Relayer v2 public-decrypt GET HTTP ${resp.status}: ${errText.slice(0, 200)}`);
+  }
+
+  throw new Error(`Relayer v2 public-decrypt timeout polling job ${jobId}`);
+}
 
 export class ViemMarketAdapter implements MarketAdapter {
   private readonly publicClient;
@@ -42,16 +209,19 @@ export class ViemMarketAdapter implements MarketAdapter {
   private readonly market: Address;
   private readonly payout: Address;
   private readonly relayerUrl: string;
+  private readonly kmsVerifierAddress: Address | undefined;
+  private readonly minGasPriceWei: bigint;
   private readonly chain: Chain;
   private readonly relayerTimeoutMs: number;
   private readonly receiptTimeoutMs: number;
   private readonly maxCachedBatches: number;
   private lastScannedOrderId = 0n;
+  private cachedKmsContext: { id: bigint; fetchedAt: number } | null = null;
   private readonly ordersByBatch = new Map<bigint, OrderSummary[]>();
 
   constructor(cfg: LiveClientConfig) {
     const rpcTimeoutMs = cfg.rpcTimeoutMs ?? 15_000;
-    this.relayerTimeoutMs = cfg.relayerTimeoutMs ?? 15_000;
+    this.relayerTimeoutMs = cfg.relayerTimeoutMs ?? 60_000;
     this.receiptTimeoutMs = cfg.receiptTimeoutMs ?? 60_000;
     this.maxCachedBatches = cfg.maxCachedBatches ?? 128;
     this.chain = cfg.chainId === 56 ? bsc : bscTestnet;
@@ -59,6 +229,10 @@ export class ViemMarketAdapter implements MarketAdapter {
     this.market = cfg.marketAddress;
     this.payout = cfg.payoutAddress ?? this.account.address;
     this.relayerUrl = cfg.relayerUrl.replace(/\/$/, "");
+    this.kmsVerifierAddress =
+      cfg.kmsVerifierAddress ?? (cfg.chainId === 97 ? DEFAULT_KMS_VERIFIER_CHAIN_97 : undefined);
+    this.minGasPriceWei =
+      cfg.minGasPriceWei ?? (cfg.chainId === 97 ? DEFAULT_MIN_GAS_PRICE_CHAIN_97 : 0n);
     this.publicClient = createPublicClient({
       chain: this.chain,
       transport: http(cfg.rpcUrl, { timeout: rpcTimeoutMs, retryCount: 2 }),
@@ -236,43 +410,64 @@ export class ViemMarketAdapter implements MarketAdapter {
     });
   }
 
+  private async resolveKmsExtraData(): Promise<{ requestExtraData: Hex; proofExtraData: Hex }> {
+    if (!this.kmsVerifierAddress) {
+      return encodeKmsExtraDataV1(0n);
+    }
+    const now = Date.now();
+    if (this.cachedKmsContext && now - this.cachedKmsContext.fetchedAt < KMS_CONTEXT_TTL_MS) {
+      return encodeKmsExtraDataV1(this.cachedKmsContext.id);
+    }
+    try {
+      const id = await this.publicClient.readContract({
+        address: this.kmsVerifierAddress,
+        abi: KMS_VERIFIER_ABI,
+        functionName: "getCurrentKmsContextId",
+      });
+      this.cachedKmsContext = { id, fetchedAt: now };
+      return encodeKmsExtraDataV1(id);
+    } catch {
+      return encodeKmsExtraDataV1(0n);
+    }
+  }
+
   async publicDecrypt(handles: `0x${string}`[]): Promise<DecryptionBundle> {
-    const resp = await fetch(`${this.relayerUrl}/v1/public-decrypt`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      signal: AbortSignal.timeout(this.relayerTimeoutMs),
-      body: JSON.stringify({
-        ciphertextHandles: handles,
-        chainId: this.chain.id,
-      }),
+    const { requestExtraData, proofExtraData } = await this.resolveKmsExtraData();
+    return fetchRelayerV2PublicDecrypt({
+      relayerUrl: this.relayerUrl,
+      handles,
+      requestExtraData,
+      proofExtraData,
+      timeoutMs: this.relayerTimeoutMs,
     });
-    if (!resp.ok) {
-      throw new Error(`Relayer public-decrypt HTTP ${resp.status}: temporarily unavailable`);
-    }
-    const data = (await resp.json()) as {
-      abiEncodedClearValues?: unknown;
-      decryptionProof?: unknown;
-    };
-    if (
-      typeof data.abiEncodedClearValues !== "string" ||
-      typeof data.decryptionProof !== "string" ||
-      !isHex(data.abiEncodedClearValues) ||
-      !isHex(data.decryptionProof) ||
-      data.abiEncodedClearValues.length < 4 ||
-      data.decryptionProof.length < 4
-    ) {
-      throw new Error("Relayer public-decrypt response missing valid hex proof fields");
-    }
-    return {
-      cleartexts: data.abiEncodedClearValues,
-      proof: data.decryptionProof,
-    };
   }
 
   private async sendTx(
     functionName: "roll" | "clearStep" | "settle" | "abort" | "claim" | "claimRefund" | "withdraw",
     args: readonly unknown[],
   ): Promise<string> {
+    let gasPrice: bigint | undefined;
+    if (this.minGasPriceWei > 0n) {
+      try {
+        const netGasPrice = await this.publicClient.getGasPrice();
+        gasPrice = netGasPrice > this.minGasPriceWei ? netGasPrice : this.minGasPriceWei;
+      } catch {
+        gasPrice = this.minGasPriceWei;
+      }
+    }
+    let gas: bigint | undefined;
+    try {
+      const est = await this.publicClient.estimateContractGas({
+        address: this.market,
+        abi: TWO_SIDED_MARKET_ABI,
+        functionName,
+        args: args as never,
+        account: this.account,
+      });
+      gas = (est * 125n) / 100n + 150_000n;
+    } catch {
+      // Let viem estimate if pre-estimation throws
+    }
     const hash = await this.walletClient.writeContract({
       address: this.market,
       abi: TWO_SIDED_MARKET_ABI,
@@ -280,6 +475,8 @@ export class ViemMarketAdapter implements MarketAdapter {
       args: args as never,
       chain: this.chain,
       account: this.account,
+      ...(gas !== undefined ? { gas } : {}),
+      ...(gasPrice !== undefined ? { gasPrice } : {}),
     });
     const receipt = await this.publicClient.waitForTransactionReceipt({
       hash,

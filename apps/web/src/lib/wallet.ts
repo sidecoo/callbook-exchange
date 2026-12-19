@@ -3,13 +3,16 @@ import {
   createWalletClient,
   custom,
   encodeFunctionData,
+  fallback,
   http,
   isAddress,
   type Address,
   type Hex,
+  type WalletClient,
 } from "viem";
 import { bscTestnet } from "viem/chains";
 import {
+  ACL_HOST_ABI,
   BATCH_STATES,
   CHAIN_97_ADDRESSES,
   CONFIDENTIAL_WBNB_ABI,
@@ -19,8 +22,17 @@ import {
   type BatchStateName,
 } from "../contracts/abi";
 
-interface Eip1193Provider {
+export interface Eip1193Provider {
   request(args: { method: string; params?: unknown[] }): Promise<unknown>;
+  on?(event: string, listener: (...args: unknown[]) => void): void;
+  removeListener?(event: string, listener: (...args: unknown[]) => void): void;
+}
+
+export interface DiscoveredWallet {
+  uuid: string;
+  name: string;
+  rdns?: string;
+  provider: Eip1193Provider;
 }
 
 declare global {
@@ -29,10 +41,48 @@ declare global {
   }
 }
 
+const announcedWallets = new Map<string, DiscoveredWallet>();
+let selectedProvider: Eip1193Provider | null = null;
+let eip6963Initialized = false;
+
+export function initEip6963Discovery(): void {
+  if (typeof window === "undefined" || eip6963Initialized) return;
+  eip6963Initialized = true;
+  window.addEventListener("eip6963:announceProvider", (ev: Event) => {
+    const detail = (ev as CustomEvent<{ info?: { uuid?: string; name?: string; rdns?: string }; provider?: Eip1193Provider }>).detail;
+    if (detail?.info?.uuid && detail?.info?.name && detail?.provider) {
+      announcedWallets.set(detail.info.uuid, {
+        uuid: detail.info.uuid,
+        name: detail.info.name,
+        rdns: detail.info.rdns,
+        provider: detail.provider,
+      });
+    }
+  });
+  window.dispatchEvent(new Event("eip6963:requestProvider"));
+}
+
+export function getDiscoveredWallets(): DiscoveredWallet[] {
+  initEip6963Discovery();
+  if (announcedWallets.size > 0) return [...announcedWallets.values()];
+  if (typeof window !== "undefined" && window.ethereum) {
+    return [{ uuid: "injected-default", name: "Browser Wallet", provider: window.ethereum }];
+  }
+  return [];
+}
+
+export function getActiveEip1193Provider(): Eip1193Provider | null {
+  if (selectedProvider) return selectedProvider;
+  if (typeof window !== "undefined" && window.ethereum) return window.ethereum;
+  const list = getDiscoveredWallets();
+  return list[0]?.provider ?? null;
+}
+
 export interface WalletSession {
   address: Address;
   chainId: number;
   isTestnet97: boolean;
+  walletName?: string;
 }
 
 export interface LiveMarketSnapshot {
@@ -51,50 +101,120 @@ export interface LiveMarketSnapshot {
   askCount: number;
 }
 
-export function getPublicTestnetClient(rpcUrl: string = CHAIN_97_ADDRESSES.RPC_URL) {
+export interface LiveBatchFullSnapshot {
+  batchId: number;
+  state: BatchStateName;
+  closeAt: number;
+  source: number;
+  ladderId: Hex;
+  phase: number;
+  cursor: number;
+  prices: number[];
+  bidCount: number;
+  askCount: number;
+  handles: Hex[];
+  result: {
+    ok: boolean;
+    k: number;
+    volume: number;
+    buyersRationed: boolean;
+    priority: number;
+    level: number;
+  };
+}
+
+export interface LiveOrderReceiptSnapshot {
+  orderId: number;
+  owner: Address;
+  batch: number;
+  buy: boolean;
+  claimed: boolean;
+  viewers: Address[];
+  handles: {
+    limit: Hex;
+    requested: Hex;
+    q: Hex;
+    need: Hex;
+    escrow: Hex;
+    fill: Hex;
+    payment: Hex;
+    refund: Hex;
+    baseDebt: Hex;
+    quoteDebt: Hex;
+  };
+}
+
+export function getPublicTestnetClient(rpcUrl?: string) {
+  const transport = rpcUrl
+    ? http(rpcUrl, { timeout: 15_000, retryCount: 2 })
+    : fallback([
+        http(CHAIN_97_ADDRESSES.FALLBACK_RPC_URL, { timeout: 15_000, retryCount: 1 }),
+        http(CHAIN_97_ADDRESSES.RPC_URL, { timeout: 15_000, retryCount: 1 }),
+      ]);
   return createPublicClient({
     chain: bscTestnet,
-    transport: http(rpcUrl),
+    transport,
   });
 }
 
-export async function connectInjectedWallet(): Promise<WalletSession> {
-  if (typeof window === "undefined" || !window.ethereum) {
-    throw new Error("No EIP-1193 browser wallet detected. Install MetaMask or Rabby, or use Recorded 24-Batch Replay.");
+export function getActiveWalletClient(account: Address): WalletClient {
+  const provider = getActiveEip1193Provider();
+  if (!provider) {
+    throw new Error("No EIP-1193 browser wallet available.");
   }
-  const accounts = (await window.ethereum.request({ method: "eth_requestAccounts" })) as string[];
+  return createWalletClient({
+    account,
+    chain: bscTestnet,
+    transport: custom(provider),
+  });
+}
+
+export async function connectInjectedWallet(preferredUuid?: string): Promise<WalletSession> {
+  initEip6963Discovery();
+  let chosen: DiscoveredWallet | undefined;
+  if (preferredUuid) {
+    chosen = announcedWallets.get(preferredUuid);
+  }
+  const provider = chosen?.provider ?? getActiveEip1193Provider();
+  if (!provider) {
+    throw new Error("No EIP-1193 browser wallet detected. Install MetaMask, Rabby, or Binance Wallet, or inspect Live Chain-97 Proofs without a wallet.");
+  }
+  selectedProvider = provider;
+  const accounts = (await provider.request({ method: "eth_requestAccounts" })) as string[];
   if (!accounts || accounts.length === 0 || !isAddress(accounts[0])) {
     throw new Error("Wallet returned no account.");
   }
-  const chainHex = (await window.ethereum.request({ method: "eth_chainId" })) as string;
+  const chainHex = (await provider.request({ method: "eth_chainId" })) as string;
   const chainId = Number.parseInt(chainHex, 16);
   return {
     address: accounts[0],
     chainId,
     isTestnet97: chainId === PROTOCOL_CONSTANTS.CHAIN_ID_TESTNET,
+    walletName: chosen?.name ?? "Browser Wallet",
   };
 }
 
 export async function switchToBscTestnet(): Promise<void> {
-  if (typeof window === "undefined" || !window.ethereum) {
+  const provider = getActiveEip1193Provider();
+  if (!provider) {
     throw new Error("No browser wallet detected.");
   }
   try {
-    await window.ethereum.request({
+    await provider.request({
       method: "wallet_switchEthereumChain",
       params: [{ chainId: "0x61" }],
     });
   } catch (err: unknown) {
     const code = (err as { code?: number })?.code;
     if (code === 4902) {
-      await window.ethereum.request({
+      await provider.request({
         method: "wallet_addEthereumChain",
         params: [
           {
             chainId: "0x61",
             chainName: "BNB Smart Chain Testnet",
             nativeCurrency: { name: "tBNB", symbol: "tBNB", decimals: 18 },
-            rpcUrls: [CHAIN_97_ADDRESSES.RPC_URL],
+            rpcUrls: [CHAIN_97_ADDRESSES.FALLBACK_RPC_URL, CHAIN_97_ADDRESSES.RPC_URL],
             blockExplorerUrls: [CHAIN_97_ADDRESSES.EXPLORER_URL],
           },
         ],
@@ -183,6 +303,8 @@ export function buildSubmitOrderTx(params: {
   return {
     to: params.marketAddress,
     value: PROTOCOL_CONSTANTS.ORDER_FEE_WEI,
+    // Explicit gas headroom above K=32 Orders.take delegatecall (prevents EIP-150 63/64 OOG under concurrent block orders)
+    gas: params.side === "buy" ? 8_500_000n : 6_800_000n,
     data: encodeFunctionData({
       abi: TWO_SIDED_MARKET_ABI,
       functionName: params.side === "buy" ? "submitBuy" : "submitSell",
@@ -321,17 +443,147 @@ export function buildFundingHelperTxs(params: {
   };
 }
 
+export async function readLiveBatchFull(
+  marketAddress: Address,
+  batchId: bigint,
+  rpcUrl?: string
+): Promise<LiveBatchFullSnapshot> {
+  const client = getPublicTestnetClient(rpcUrl);
+  const [infoTuple, priceGrid, countsTuple, handlesArr, resTuple] = await Promise.all([
+    client.readContract({ address: marketAddress, abi: TWO_SIDED_MARKET_ABI, functionName: "info", args: [batchId] }),
+    client.readContract({ address: marketAddress, abi: TWO_SIDED_MARKET_ABI, functionName: "prices", args: [batchId] }),
+    client.readContract({ address: marketAddress, abi: TWO_SIDED_MARKET_ABI, functionName: "counts", args: [batchId] }),
+    client.readContract({ address: marketAddress, abi: TWO_SIDED_MARKET_ABI, functionName: "handles", args: [batchId] }),
+    client.readContract({ address: marketAddress, abi: TWO_SIDED_MARKET_ABI, functionName: "result", args: [batchId] }),
+  ]);
+  return {
+    batchId: Number(batchId),
+    state: BATCH_STATES[infoTuple[0]] ?? "NONE",
+    closeAt: Number(infoTuple[1]),
+    source: Number(infoTuple[2]),
+    ladderId: infoTuple[3],
+    phase: Number(infoTuple[4]),
+    cursor: Number(infoTuple[5]),
+    prices: priceGrid.map((p) => Number(p)),
+    bidCount: Number(countsTuple[0]),
+    askCount: Number(countsTuple[1]),
+    handles: [...handlesArr],
+    result: {
+      ok: resTuple.ok,
+      k: Number(resTuple.k),
+      volume: Number(resTuple.volume),
+      buyersRationed: resTuple.buyersRationed,
+      priority: Number(resTuple.priority),
+      level: Number(resTuple.level),
+    },
+  };
+}
+
+export async function readLiveOrderReceipt(
+  marketAddress: Address,
+  orderId: bigint,
+  rpcUrl?: string
+): Promise<LiveOrderReceiptSnapshot> {
+  const client = getPublicTestnetClient(rpcUrl);
+  const [r, viewerList] = await Promise.all([
+    client.readContract({ address: marketAddress, abi: TWO_SIDED_MARKET_ABI, functionName: "receipt", args: [orderId] }),
+    client.readContract({ address: marketAddress, abi: TWO_SIDED_MARKET_ABI, functionName: "viewers", args: [orderId] }),
+  ]);
+  return {
+    orderId: Number(orderId),
+    owner: r.owner,
+    batch: Number(r.batch),
+    buy: r.buy,
+    claimed: r.claimed,
+    viewers: [...viewerList],
+    handles: {
+      limit: r.limit,
+      requested: r.requested,
+      q: r.q,
+      need: r.need,
+      escrow: r.escrow,
+      fill: r.fill,
+      payment: r.payment,
+      refund: r.refund,
+      baseDebt: r.baseDebt,
+      quoteDebt: r.quoteDebt,
+    },
+  };
+}
+
+export async function readOperatorStatus(
+  marketAddress: Address,
+  cwBnbAddress: Address,
+  holder: Address,
+  rpcUrl?: string
+): Promise<{ quoteOperator: boolean; baseOperator: boolean }> {
+  const client = getPublicTestnetClient(rpcUrl);
+  const [quoteOperator, baseOperator] = await Promise.all([
+    client.readContract({
+      address: CHAIN_97_ADDRESSES.cUSDCMock as Address,
+      abi: CONFIDENTIAL_WBNB_ABI,
+      functionName: "isOperator",
+      args: [holder, marketAddress],
+    }),
+    client.readContract({
+      address: cwBnbAddress,
+      abi: CONFIDENTIAL_WBNB_ABI,
+      functionName: "isOperator",
+      args: [holder, marketAddress],
+    }),
+  ]);
+  return { quoteOperator, baseOperator };
+}
+
+export async function readConfidentialBalanceHandles(
+  cwBnbAddress: Address,
+  holder: Address,
+  rpcUrl?: string
+): Promise<{ cUsdcHandle: Hex; cWbnbHandle: Hex }> {
+  const client = getPublicTestnetClient(rpcUrl);
+  const [cUsdcHandle, cWbnbHandle] = await Promise.all([
+    client.readContract({
+      address: CHAIN_97_ADDRESSES.cUSDCMock as Address,
+      abi: CONFIDENTIAL_WBNB_ABI,
+      functionName: "confidentialBalanceOf",
+      args: [holder],
+    }),
+    client.readContract({
+      address: cwBnbAddress,
+      abi: CONFIDENTIAL_WBNB_ABI,
+      functionName: "confidentialBalanceOf",
+      args: [holder],
+    }),
+  ]);
+  return { cUsdcHandle, cWbnbHandle };
+}
+
+export async function readAclPersistAllowed(
+  handle: Hex,
+  account: Address,
+  rpcUrl?: string
+): Promise<boolean> {
+  const client = getPublicTestnetClient(rpcUrl);
+  return client.readContract({
+    address: CHAIN_97_ADDRESSES.BNB_ACL_HOST as Address,
+    abi: ACL_HOST_ABI,
+    functionName: "persistAllowed",
+    args: [handle, account],
+  });
+}
+
 /**
  * Enforces chainId === 97 (BSC Testnet) immediately before every eth_sendTransaction (RT-04).
  */
 export async function sendPreparedTransaction(
   account: Address,
-  tx: { to: Address; data: Hex; value?: bigint }
+  tx: { to: Address; data: Hex; value?: bigint; gas?: bigint }
 ): Promise<Hex> {
-  if (typeof window === "undefined" || !window.ethereum) {
+  const provider = getActiveEip1193Provider();
+  if (!provider) {
     throw new Error("No EIP-1193 wallet available.");
   }
-  const chainHex = (await window.ethereum.request({ method: "eth_chainId" })) as string;
+  const chainHex = (await provider.request({ method: "eth_chainId" })) as string;
   const activeChainId = Number.parseInt(chainHex, 16);
   if (activeChainId !== PROTOCOL_CONSTANTS.CHAIN_ID_TESTNET) {
     throw new Error(
@@ -341,12 +593,13 @@ export async function sendPreparedTransaction(
   const walletClient = createWalletClient({
     account,
     chain: bscTestnet,
-    transport: custom(window.ethereum),
+    transport: custom(provider),
   });
   return walletClient.sendTransaction({
     account,
     to: tx.to,
     data: tx.data,
     value: tx.value ?? 0n,
+    ...(tx.gas !== undefined ? { gas: tx.gas } : {}),
   });
 }

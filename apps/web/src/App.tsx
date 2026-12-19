@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ConservationProof } from "./components/ConservationProof";
+import { LiveProofExplorer } from "./components/LiveProofExplorer";
 import { OrderWatchingLab } from "./components/OrderWatchingLab";
 import { TopBar, type AppMode } from "./components/TopBar";
 import { TradingDesk } from "./components/TradingDesk";
@@ -10,15 +11,16 @@ import {
   type LiveFheSdkStatus,
 } from "./lib/fheSdk";
 import { detectWasmIsolation } from "./lib/isolation";
-import { connectInjectedWallet, switchToBscTestnet, type WalletSession } from "./lib/wallet";
+import { connectInjectedWallet, initEip6963Discovery, switchToBscTestnet, type WalletSession } from "./lib/wallet";
 
-const GITHUB_REPO_URL = "https://github.com/boowenchen/callbook-exchange";
+const GITHUB_REPO_URL = "https://github.com/sidecoo/callbook-exchange";
 const DEMO_VIDEO_URL = "https://youtu.be/FtN7VjKx--c";
 
-type TabId = "desk" | "proof" | "lab" | "visibility";
+type TabId = "desk" | "liveproofs" | "proof" | "lab" | "visibility";
 
 const TABS: { id: TabId; label: string; tag: string }[] = [
   { id: "desk", label: "Trading Desk", tag: "K=32 · 60s" },
+  { id: "liveproofs", label: "Live Chain-97 Proofs", tag: "KMS · ACL" },
   { id: "proof", label: "24-Batch & HCU Proof", tag: "0 Dust · <=15M" },
   { id: "lab", label: "Order-Watching Lab", tag: "3-Venue Sim" },
   { id: "visibility", label: "Visibility & Readiness", tag: "ACL · Chain 56" },
@@ -34,12 +36,17 @@ export function App() {
   const [liveFheSdkError, setLiveFheSdkError] = useState<string | null>(null);
   const tabRefs = useRef<Record<TabId, HTMLButtonElement | null>>({
     desk: null,
+    liveproofs: null,
     proof: null,
     lab: null,
     visibility: null,
   });
 
   const wasmStatus = useMemo(() => detectWasmIsolation(), []);
+
+  useEffect(() => {
+    initEip6963Discovery();
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -52,7 +59,10 @@ export function App() {
     setLiveFheSdkStatus("loading");
     try {
       fheSession?.dispose();
-      const session = await initializeBrowserZamaSdk({ relayerUrl });
+      const session = await initializeBrowserZamaSdk({
+        relayerUrl,
+        walletAddress: wallet?.isTestnet97 ? wallet.address : null,
+      });
       setFheSession(session);
       setLiveFheSdkStatus("ready");
     } catch (err) {
@@ -181,6 +191,10 @@ export function App() {
               onSwitchTestnet={handleSwitchTestnet}
             />
           )}
+        </div>
+
+        <div role="tabpanel" aria-labelledby="tab-liveproofs" hidden={activeTab !== "liveproofs"}>
+          {activeTab === "liveproofs" && <LiveProofExplorer />}
         </div>
 
         <div role="tabpanel" aria-labelledby="tab-proof" hidden={activeTab !== "proof"}>

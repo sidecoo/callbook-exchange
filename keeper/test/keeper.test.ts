@@ -10,6 +10,11 @@ import {
   MAX_RATIONED_CLAIM_BATCH,
 } from "../src/stateMachine.js";
 import { SimulatedMarketAdapter } from "../src/index.js";
+import {
+  assemblePublicDecryptionProof,
+  encodeKmsExtraDataV1,
+  fetchRelayerV2PublicDecrypt,
+} from "../src/client.js";
 
 test("full lifecycle: close -> 6 clearSteps -> settle -> chunked claims (<=6 full, <=2 rationed) -> withdraw", async () => {
   const sim = new SimulatedMarketAdapter();
@@ -206,4 +211,83 @@ test("RT-06 regression: doneBatches prunes old entries and memory stays strictly
 
   const rssMb = process.memoryUsage().rss / (1024 * 1024);
   assert.ok(rssMb < 128, `expected RSS < 128MB, got ${rssMb.toFixed(1)}MB`);
+});
+
+test("Relayer v2 public-decrypt: POST 202 -> retry 503/202 -> GET 200 -> canonical proof assembly", async () => {
+  const { requestExtraData, proofExtraData } = encodeKmsExtraDataV1(12345n);
+  assert.equal(requestExtraData.length, 68);
+  assert.equal(requestExtraData.slice(0, 4), "0x01");
+  assert.equal(proofExtraData, requestExtraData);
+
+  const v0 = encodeKmsExtraDataV1(0n);
+  assert.equal(v0.requestExtraData, "0x00");
+  assert.equal(v0.proofExtraData, "0x");
+
+  const sig1 = "ab".repeat(65);
+  const sig2 = "cd".repeat(65);
+  const assembled = assemblePublicDecryptionProof([sig1, `0x${sig2}`], proofExtraData);
+  assert.equal(assembled, `0x02${sig1}${sig2}${proofExtraData.slice(2)}`);
+
+  let step = 0;
+  const calls: string[] = [];
+  const mockFetch = (async (input: string | URL | Request, init?: RequestInit) => {
+    const url = String(input);
+    calls.push(`${init?.method ?? "GET"} ${url}`);
+    step += 1;
+    if (step === 1) {
+      const body = JSON.parse(String(init?.body ?? "{}")) as { extraData?: string; ciphertextHandles?: string[] };
+      assert.equal(body.extraData, requestExtraData);
+      assert.equal(body.ciphertextHandles?.length, 2);
+      return new Response(JSON.stringify({ status: "queued", result: { jobId: "job-42" } }), {
+        status: 202,
+        headers: { "content-type": "application/json", "retry-after": "0" },
+      });
+    }
+    if (step === 2) {
+      return new Response(JSON.stringify({ status: "queued" }), {
+        status: 202,
+        headers: { "content-type": "application/json", "retry-after": "0" },
+      });
+    }
+    if (step === 3) {
+      return new Response(JSON.stringify({ error: { label: "readiness_check_timedout" } }), {
+        status: 503,
+        headers: { "content-type": "application/json", "retry-after": "0" },
+      });
+    }
+    return new Response(
+      JSON.stringify({
+        status: "succeeded",
+        requestId: "req-1",
+        result: {
+          decryptedValue: "00".repeat(31) + "01",
+          signatures: [sig1, sig2],
+          extraData: requestExtraData,
+        },
+      }),
+      { status: 200, headers: { "content-type": "application/json" } },
+    );
+  }) as typeof fetch;
+
+  const bundle = await fetchRelayerV2PublicDecrypt({
+    relayerUrl: "https://relayer.testnet.zama.org",
+    handles: [
+      "0x1111111111111111111111111111111111111111111111111111111111111111",
+      "0x2222222222222222222222222222222222222222222222222222222222222222",
+    ],
+    requestExtraData,
+    proofExtraData,
+    timeoutMs: 10_000,
+    pollIntervalMs: 10,
+    fetchFn: mockFetch,
+  });
+
+  assert.equal(bundle.cleartexts, `0x${"00".repeat(31)}01`);
+  assert.equal(bundle.proof, assembled);
+  assert.deepEqual(calls, [
+    "POST https://relayer.testnet.zama.org/v2/public-decrypt",
+    "GET https://relayer.testnet.zama.org/v2/public-decrypt/job-42",
+    "GET https://relayer.testnet.zama.org/v2/public-decrypt/job-42",
+    "GET https://relayer.testnet.zama.org/v2/public-decrypt/job-42",
+  ]);
 });

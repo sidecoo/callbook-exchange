@@ -1548,3 +1548,32 @@ code {
     animation-duration: 0.01ms !important;
   }
 }
+
+/* Live Chain-97 Proofs & KMS Re-Verification Explorer */
+.proof-layout {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 10px;
+}
+
+.kpi-card {
+  background: var(--bg-void);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.proof-scenarios-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}

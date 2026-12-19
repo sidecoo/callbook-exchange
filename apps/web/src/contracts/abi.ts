@@ -331,3 +331,26 @@ export const USDC_MOCK_ABI = [
     outputs: [{ name: "", type: "uint256" }],
   },
 ] as const;
+
+export const ACL_HOST_ABI = [
+  {
+    type: "function",
+    name: "persistAllowed",
+    stateMutability: "view",
+    inputs: [
+      { name: "handle", type: "bytes32" },
+      { name: "account", type: "address" },
+    ],
+    outputs: [{ name: "", type: "bool" }],
+  },
+  {
+    type: "function",
+    name: "isAllowed",
+    stateMutability: "view",
+    inputs: [
+      { name: "handle", type: "bytes32" },
+      { name: "account", type: "address" },
+    ],
+    outputs: [{ name: "", type: "bool" }],
+  },
+] as const;

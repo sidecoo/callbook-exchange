@@ -84,14 +84,14 @@
   {
     "kind": "test",
     "ref": "keeper/test/keeper.test.ts",
-    "what": "6/6 TypeScript keeper tests + --sim dry-run passed: 65-batch RT-01 abort survival, 0xad251174 RT-02 selector deferral, RT-05 empty-batch skip & fast-cancel, RT-06 bounded cache pruning (99.9 MB RSS < 128 MB), RT-07 claim chunk race fallback",
-    "at": "2026-12-18T13:06:31Z"
+    "what": "7/7 TypeScript keeper tests + --sim dry-run passed: Relayer v2 async job polling + dynamic KMSVerifier contextId extraData + canonical proof assembly, 65-batch RT-01 abort survival, 0xad251174 RT-02 selector deferral, RT-05 empty-batch skip & fast-cancel, RT-06 bounded cache pruning (100.6 MB RSS < 128 MB), RT-07 claim chunk race fallback",
+    "at": "2026-12-19T10:25:00Z"
   },
   {
     "kind": "test",
     "ref": "apps/web/src/test/callbook.test.tsx",
-    "what": "18/18 web terminal tests + typecheck + Vite build passed: lazy @zama-fhe/sdk 3.9.2 browser transport & fail-closed chainId=97 guard (RT-04), on-chain ladderId/prices preservation (RT-08), raw cUSDC unit formatting (RT-09), neutral FHE lab & visibility badges (RT-12), and 10x9 THREAT-MODEL.md §1 <-> visibility.json cell-for-cell parity",
-    "at": "2026-12-18T14:00:00Z"
+    "what": "20/20 web terminal tests + typecheck + Vite build passed: @zama-fhe/sdk 3.9.2 browser encryption & userDecrypt/publicDecrypt wiring, fail-closed chainId=97 guard (RT-04), Live Chain-97 Proofs bundle & 6-field batch tuple decoder, strict CSP + COOP/COEP headers, on-chain ladderId/prices preservation (RT-08), raw cUSDC unit formatting (RT-09), neutral FHE lab & visibility badges (RT-12), and 10x9 THREAT-MODEL.md §1 <-> visibility.json cell-for-cell parity",
+    "at": "2026-12-19T11:07:36Z"
   },
   {
     "kind": "deploy",
@@ -127,5 +127,40 @@
     "ref": "0x661d8c79c0408ff795598244272ed2181092a1a78458c99da086536de720b856",
     "what": "Created live TwoSidedMarket (cWBNB/cUSDCMock) EIP-1167 clone at 0xD0D4DEa970Ff4a908A964d094aCf84D79840301E via MarketFactory.create(cWBNB, 600) (block 149224316, gasUsed 529,435); live cast call verified K=32, protocolId=10001, current=1 (OPEN), prices=[552..645]",
     "at": "2026-12-18T16:19:18Z"
+  },
+  {
+    "kind": "live-settlement",
+    "chain": "bsc-testnet",
+    "ref": "0x7262cbc8ad2f5b26a12263c8326612f900fe852a322988ddc43e83c09d7b7c54",
+    "what": "Scenario A (Batch #3, 6 disclosed demo orders): live 6-step FHE clearing + Zama Relayer v2 KMS signature verification (FHE.checkSignatures) settled at k*=17 ($603/BNB), T=370 lots; all 6 orders claimed in 0x86b9d123...be4558; recorded in docs/live-proofs-chain97.json",
+    "at": "2026-12-19T10:53:00Z"
+  },
+  {
+    "kind": "live-settlement",
+    "chain": "bsc-testnet",
+    "ref": "0xf02b17ab8b5207238fa77772e6a1a78981a2c17e36beb2f2f2a7a79c880003c3",
+    "what": "Scenario B (Batch #5, 6 disclosed demo orders): live marginal-tier pro-rata rationing (289/447, buyersRationed=true, k*=18 $606/BNB) settled via Zama Relayer v2 KMS proof with zero dust and claimed in 3 HCU-safe chunks ([10,12,13], [8,9], [11]); recorded in docs/live-proofs-chain97.json",
+    "at": "2026-12-19T10:57:00Z"
+  },
+  {
+    "kind": "live-settlement",
+    "chain": "bsc-testnet",
+    "ref": "0x2072bf9c6a954716927cc4c76cd983f480162d04bf80df2cbc4cf09151d8eac7",
+    "what": "Scenario C (Batch #7, 2 bids / 1 ask disclosed demo orders): live sub-quorum single-call 0-HCU fast-cancel to REFUNDING + 3 full principal claimRefund() transactions (#14, #15, #16); recorded in docs/live-proofs-chain97.json",
+    "at": "2026-12-19T11:00:00Z"
+  },
+  {
+    "kind": "live-disclosure",
+    "chain": "bsc-testnet",
+    "ref": "0x460373270cc4c3aa5406fedd6711461ce6798b48ad86b8d3547f2c38e77644dc",
+    "what": "Scenario D (Order #5 from Batch #3): live disclose(5, auditor) + BNB_ACL_HOST.persistAllowed checks (owner=true, auditor=true, stranger=false) + live EIP-712 userDecrypt matching identical 8 handles for owner (9,281 ms) & auditor (7,687 ms) proving +$9/BNB (+1.47%, 900 raw cUSDC) price improvement; stranger rejected by on-chain ACL pre-check (NotEntitledError)",
+    "at": "2026-12-19T11:01:22Z"
+  },
+  {
+    "kind": "live-settlement",
+    "chain": "bsc-testnet",
+    "ref": "0x2fdd7a3cb7c5dfb3f5665c503b10cf1bdc16cd031da04bd39ce2911782db5165",
+    "what": "Instant-counterparty Demo MM live test (Batch #9, 1 external BUY order #17 50 lots @ $609 + 5 event-triggered pre-encrypted demo counterparties): settled via Relayer v2 KMS at k*=16 ($600/BNB), T=170 lots, claimed by 101.9 MB RSS keeper, and externally user-decrypted (fill=50, payment=30000, refund=450, +$9/BNB +1.48% improvement); recorded in docs/live-demo-mm-proof-chain97.json",
+    "at": "2026-12-19T11:14:41Z"
   }
 ]

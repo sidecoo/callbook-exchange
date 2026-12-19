@@ -1,0 +1,75 @@
+{
+  "generatedAt": "2026-12-19T11:14:41.094Z",
+  "chainId": 97,
+  "marketAddress": "0xD0D4DEa970Ff4a908A964d094aCf84D79840301E",
+  "batchId": 9,
+  "externalTrader": "0x120F3C9D46EC5fd8CB9714217510d816261b0443",
+  "externalOrder": {
+    "orderId": 17,
+    "side": "buy",
+    "lots": 50,
+    "limitLevel": 19,
+    "limitPriceUsd": 609,
+    "txHash": "0xd96343399fa7ca21e96d42be3770875b1458e4c8f6c06c446869009cd802a125",
+    "blockNumber": 149374833,
+    "gasUsed": "5855886",
+    "encryptMs": 15679
+  },
+  "finalCounts": {
+    "bids": 3,
+    "asks": 3
+  },
+  "result": {
+    "ok": true,
+    "k": 16,
+    "clearingPriceUsd": 600,
+    "volume": 170,
+    "buyersRationed": true,
+    "priority": 130,
+    "level": 220
+  },
+  "externalUserDecrypt": {
+    "limit": 19,
+    "requested": 50,
+    "fill": 50,
+    "payment": 30000,
+    "refund": 450
+  },
+  "externalDecryptMs": 16406,
+  "priceImprovementPerLotUsd": 9,
+  "keeperSettlement": {
+    "settleTx": "0x2fdd7a3cb7c5dfb3f5665c503b10cf1bdc16cd031da04bd39ce2911782db5165",
+    "claimTxs": [
+      "0xa0801d35778c72689a6b3e8f572d2b506f5f1d79ab7cc9e88d2f91bcd7b12e90",
+      "0x2f25bb54732c028a74c898b489ca501f9a181281faf9d40480d1fd19d7f11c4d",
+      "0x640ec6a8cf1554eb07821c478d44341cbce3b8db83cf7a810fc74dd1133ecce1"
+    ]
+  },
+  "keeperHealth": {
+    "schema": "svc-state-v1",
+    "service": "callbook-keeper",
+    "state": "ok",
+    "updated_at": "2026-12-19T11:14:38.906Z",
+    "chain_id": 97,
+    "market": "0xD0D4DEa970Ff4a908A964d094aCf84D79840301E",
+    "rss_mb": 101.9,
+    "last_tick_actions": 0,
+    "total_settled": 1,
+    "total_aborted": 0,
+    "total_claims": 6,
+    "tracked_active": 0
+  },
+  "mmHealth": {
+    "schema": "svc-state-v1",
+    "service": "callbook-demo-mm",
+    "state": "ok",
+    "updated_at": "2026-12-19T11:14:40.206Z",
+    "chain_id": 97,
+    "market": "0xD0D4DEa970Ff4a908A964d094aCf84D79840301E",
+    "rss_mb": 388.6,
+    "last_checked_order": 23,
+    "daily_filled_batches": 1,
+    "total_filled_batches": 1,
+    "pre_encrypted_quotes": 6
+  }
+}

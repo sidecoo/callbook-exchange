@@ -3,6 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { encodeAbiParameters } from "viem";
 import { App } from "../App";
 import {
   CHAIN_97_ADDRESSES,
@@ -12,12 +13,14 @@ import {
 } from "../contracts/abi";
 import { RECORDED_24_BATCHES, verifyConservation } from "../data/batches24";
 import { getPeakHcuMetrics, HCU_LIMITS, PRODUCTION_HCU_MEASUREMENTS } from "../data/hcu";
+import { LIVE_CHAIN_97_PROOFS } from "../data/liveProofs";
 import {
   classifyFactForActor,
   isCiphertextProtectedFact,
   REPO_EVIDENCE,
   REPO_VISIBILITY,
 } from "../data/repoArtifacts";
+import { decodeClearedBatchTuple, ZERO_HANDLE } from "../lib/fheSdk";
 import { detectWasmIsolation } from "../lib/isolation";
 import {
   buildLadder,
@@ -211,12 +214,64 @@ describe("COOP / COEP Cross-Origin Isolation & Static Headers", () => {
     expect(status.detail).toContain("single-threaded WASM");
   });
 
-  it("ships Cloudflare Pages public/_headers with COOP same-origin + COEP credentialless", () => {
+  it("ships Cloudflare Pages public/_headers with COOP same-origin + COEP credentialless + strict CSP", () => {
     const headersFile = fs.readFileSync(path.join(WEB_ROOT, "public/_headers"), "utf8");
     expect(headersFile).toContain("Cross-Origin-Opener-Policy: same-origin");
     expect(headersFile).toContain("Cross-Origin-Embedder-Policy: credentialless");
+    expect(headersFile).toContain("Content-Security-Policy:");
+    expect(headersFile).toContain("wasm-unsafe-eval");
+    expect(headersFile).toContain("https://relayer.testnet.zama.org");
     expect(headersFile).toContain("X-Content-Type-Options: nosniff");
     expect(headersFile).toContain("X-Frame-Options: DENY");
+  });
+});
+
+describe("Live Chain-97 Proofs Bundle & Batch Tuple Decoding", () => {
+  it("bundles live BSC Testnet Scenarios A, B, C and Selective Disclosure D with exact on-chain receipts", () => {
+    expect(LIVE_CHAIN_97_PROOFS.chainId).toBe(97);
+    expect(LIVE_CHAIN_97_PROOFS.batches).toHaveLength(3);
+    const [a, b, c] = LIVE_CHAIN_97_PROOFS.batches;
+    expect(a.batchId).toBe(3);
+    expect(a.result.ok).toBe(true);
+    expect(a.result.volume).toBe(370);
+    expect(a.handles).toHaveLength(6);
+    expect(b.batchId).toBe(5);
+    expect(b.result.volume).toBe(289);
+    expect(b.result.level).toBe(447);
+    expect(c.batchId).toBe(7);
+    expect(c.finalState).toBe(4);
+    expect(c.result.ok).toBe(false);
+
+    const d = LIVE_CHAIN_97_PROOFS.disclosure;
+    expect(d).not.toBeNull();
+    expect(d!.orderId).toBe(5);
+    expect(d!.aclChecksOnFillHandle).toMatchObject({ owner: true, auditor: true, stranger: false });
+    expect(d!.ownerDecrypted).toEqual(d!.auditorDecrypted);
+    expect(d!.priceImprovement.totalSavingsRawUsdc).toBe(900);
+    expect(ZERO_HANDLE).toBe(`0x${"00".repeat(32)}`);
+  });
+
+  it("decodes 6-field ABI-encoded KMS cleared batch tuples accurately and rejects malformed input", () => {
+    const encoded = encodeAbiParameters(
+      [
+        { type: "bool" },
+        { type: "uint8" },
+        { type: "uint64" },
+        { type: "bool" },
+        { type: "uint64" },
+        { type: "uint64" },
+      ],
+      [true, 17, 370n, true, 220n, 370n],
+    );
+    expect(decodeClearedBatchTuple(encoded)).toEqual({
+      ok: true,
+      k: 17,
+      volume: 370,
+      buyersRationed: true,
+      priority: 220,
+      level: 370,
+    });
+    expect(decodeClearedBatchTuple("0x1234")).toBeUndefined();
   });
 });
 
@@ -388,8 +443,18 @@ describe("Repo Artifacts, Copy Hygiene & End-to-End UI Rendering", () => {
     // GitHub repo links present in TopBar & Footer
     const repoLinks = screen
       .getAllByRole("link")
-      .filter((a) => a.getAttribute("href") === "https://github.com/boowenchen/callbook-exchange");
+      .filter((a) => a.getAttribute("href") === "https://github.com/sidecoo/callbook-exchange");
     expect(repoLinks.length).toBeGreaterThanOrEqual(2);
+
+    // Switch to Live Chain-97 Proofs tab (zero wallet required)
+    fireEvent.click(screen.getByRole("tab", { name: /Live Chain-97 Proofs/i }));
+    expect(
+      screen.getByRole("heading", { name: /Live BSC Testnet \(Chain 97\) On-Chain Proofs/i })
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Zero-Backend Agent Selective Disclosure/i)).toBeInTheDocument();
+
+    // Return to Trading Desk tab
+    fireEvent.click(screen.getByRole("tab", { name: /Trading Desk/i }));
 
     fireEvent.click(screen.getByRole("button", { name: /2\. clearStep\(\)/i }));
     expect(screen.getByText(/Manual clearStep\(1\)/i)).toBeInTheDocument();

@@ -1,3 +1,4 @@
+import { renameSync, writeFileSync } from "node:fs";
 import { ViemMarketAdapter } from "./client.js";
 import {
   BatchState,
@@ -327,11 +328,45 @@ async function runLive(): Promise<void> {
     stopping = true;
   });
 
+  const stateFile = process.env.STATE_FILE?.trim();
+  const writeHealthState = (ok: boolean, detail: Record<string, unknown>) => {
+    if (!stateFile) return;
+    try {
+      const tmp = `${stateFile}.tmp`;
+      writeFileSync(
+        tmp,
+        JSON.stringify(
+          {
+            schema: "svc-state-v1",
+            service: "callbook-keeper",
+            state: ok ? "ok" : "degraded",
+            updated_at: new Date().toISOString(),
+            chain_id: chainId,
+            market: marketAddress,
+            rss_mb: Number((process.memoryUsage().rss / (1024 * 1024)).toFixed(1)),
+            ...detail,
+          },
+          null,
+          2,
+        ),
+      );
+      renameSync(tmp, stateFile);
+    } catch {
+      // Best-effort health heartbeat
+    }
+  };
+
   console.log(`[keeper] starting on chain ${chainId}, market ${marketAddress}, poll ${pollMs}ms`);
+  let totalSettled = 0;
+  let totalAborted = 0;
+  let totalClaims = 0;
   while (!stopping) {
     try {
       const actions = await keeper.tick();
       for (const a of actions) {
+        if (a.kind === "settle") totalSettled += 1;
+        if (a.kind === "abort") totalAborted += 1;
+        if (a.kind === "claim") totalClaims += a.orderIds?.length ?? 0;
         console.log(
           JSON.stringify({
             ts: new Date().toISOString(),
@@ -341,8 +376,21 @@ async function runLive(): Promise<void> {
           }),
         );
       }
+      writeHealthState(true, {
+        last_tick_actions: actions.length,
+        total_settled: totalSettled,
+        total_aborted: totalAborted,
+        total_claims: totalClaims,
+        tracked_active: keeper.trackedActiveCount,
+      });
     } catch (err) {
-      console.error("[keeper] tick error:", err instanceof Error ? err.message : String(err));
+      const msg = err instanceof Error ? err.message : String(err);
+      console.error("[keeper] tick error:", msg);
+      writeHealthState(false, {
+        last_error: msg.slice(0, 240),
+        total_settled: totalSettled,
+        total_aborted: totalAborted,
+      });
     }
     await new Promise((r) => setTimeout(r, pollMs));
   }
