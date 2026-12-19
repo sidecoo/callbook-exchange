@@ -1,4 +1,5 @@
-import { renameSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
 import { ViemMarketAdapter } from "./client.js";
 import {
   BatchState,
@@ -329,6 +330,54 @@ async function runLive(): Promise<void> {
   });
 
   const stateFile = process.env.STATE_FILE?.trim();
+  const peerStateFile = process.env.PEER_STATE_FILE?.trim();
+  const healthPort = Number(process.env.HEALTH_PORT || "0");
+  const healthMaxAgeMs = Number(process.env.HEALTH_MAX_AGE_MS || "120000");
+
+  const readStateSummary = (filePath: string) => {
+    if (!existsSync(filePath)) return { ok: false, reason: "missing" };
+    try {
+      const parsed = JSON.parse(readFileSync(filePath, "utf8")) as Record<string, unknown>;
+      const ts = typeof parsed.updated_at === "string" ? Date.parse(parsed.updated_at) : NaN;
+      const ageMs = Number.isFinite(ts) ? Date.now() - ts : Infinity;
+      const fresh = ageMs <= healthMaxAgeMs;
+      const ok = parsed.state === "ok" && fresh;
+      return {
+        ok,
+        age_ms: Number.isFinite(ageMs) ? Math.round(ageMs) : null,
+        ...parsed,
+        ...(!fresh ? { stale: true } : {}),
+      };
+    } catch {
+      return { ok: false, reason: "parse_error" };
+    }
+  };
+
+  let healthServer: ReturnType<typeof createServer> | null = null;
+  if (healthPort > 0 && stateFile) {
+    healthServer = createServer((req, res) => {
+      if (req.method !== "GET" || (req.url !== "/health" && req.url !== "/")) {
+        res.writeHead(404, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ error: "not_found" }));
+        return;
+      }
+      const keeperSummary = readStateSummary(stateFile);
+      const peerSummary = peerStateFile ? readStateSummary(peerStateFile) : null;
+      const allOk = keeperSummary.ok && (peerSummary === null || peerSummary.ok);
+      res.writeHead(allOk ? 200 : 503, { "Content-Type": "application/json" });
+      res.end(
+        JSON.stringify({
+          status: allOk ? "ok" : "degraded",
+          keeper: keeperSummary,
+          ...(peerSummary ? { demo_mm: peerSummary } : {}),
+        }),
+      );
+    });
+    healthServer.listen(healthPort, "0.0.0.0", () => {
+      console.log(`[keeper] read-only health endpoint listening on :${healthPort}/health`);
+    });
+  }
+
   const writeHealthState = (ok: boolean, detail: Record<string, unknown>) => {
     if (!stateFile) return;
     try {
@@ -356,13 +405,25 @@ async function runLive(): Promise<void> {
     }
   };
 
+  const minFuelBnb = Number(process.env.MIN_FUEL_BNB || "0.003");
   console.log(`[keeper] starting on chain ${chainId}, market ${marketAddress}, poll ${pollMs}ms`);
   let totalSettled = 0;
   let totalAborted = 0;
   let totalClaims = 0;
+  let tickCount = 0;
+  let keeperBnb: number | null = null;
   while (!stopping) {
     try {
       const actions = await keeper.tick();
+      if (tickCount % 15 === 0 || actions.length > 0) {
+        try {
+          const balWei = await adapter.getKeeperBalanceWei();
+          keeperBnb = Number((Number(balWei) / 1e18).toFixed(6));
+        } catch {
+          // Keep previous fuel reading if transient RPC blip
+        }
+      }
+      tickCount += 1;
       for (const a of actions) {
         if (a.kind === "settle") totalSettled += 1;
         if (a.kind === "abort") totalAborted += 1;
@@ -376,12 +437,16 @@ async function runLive(): Promise<void> {
           }),
         );
       }
-      writeHealthState(true, {
+      const fuelLow = keeperBnb !== null && keeperBnb < minFuelBnb;
+      writeHealthState(!fuelLow, {
         last_tick_actions: actions.length,
         total_settled: totalSettled,
         total_aborted: totalAborted,
         total_claims: totalClaims,
         tracked_active: keeper.trackedActiveCount,
+        keeper_tbnb: keeperBnb,
+        min_fuel_tbnb: minFuelBnb,
+        ...(fuelLow ? { degraded_reason: `keeper_tbnb ${keeperBnb} < ${minFuelBnb}` } : {}),
       });
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -394,6 +459,7 @@ async function runLive(): Promise<void> {
     }
     await new Promise((r) => setTimeout(r, pollMs));
   }
+  healthServer?.close();
   console.log("[keeper] stopped cleanly");
 }
 

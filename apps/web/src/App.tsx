@@ -11,24 +11,31 @@ import {
   type LiveFheSdkStatus,
 } from "./lib/fheSdk";
 import { detectWasmIsolation } from "./lib/isolation";
-import { connectInjectedWallet, initEip6963Discovery, switchToBscTestnet, type WalletSession } from "./lib/wallet";
+import {
+  connectInjectedWallet,
+  initEip6963Discovery,
+  subscribeWalletEvents,
+  switchToBscTestnet,
+  type WalletSession,
+} from "./lib/wallet";
+import { isAddress } from "viem";
 
 const GITHUB_REPO_URL = "https://github.com/sidecoo/callbook-exchange";
 const DEMO_VIDEO_URL = "https://youtu.be/FtN7VjKx--c";
 
-type TabId = "desk" | "liveproofs" | "proof" | "lab" | "visibility";
+type TabId = "liveproofs" | "desk" | "proof" | "lab" | "visibility";
 
 const TABS: { id: TabId; label: string; tag: string }[] = [
-  { id: "desk", label: "Trading Desk", tag: "K=32 · 60s" },
   { id: "liveproofs", label: "Live Chain-97 Proofs", tag: "KMS · ACL" },
+  { id: "desk", label: "Trading Desk", tag: "K=32 · 60s" },
   { id: "proof", label: "24-Batch & HCU Proof", tag: "0 Dust · <=15M" },
   { id: "lab", label: "Order-Watching Lab", tag: "3-Venue Sim" },
   { id: "visibility", label: "Visibility & Readiness", tag: "ACL · Chain 56" },
 ];
 
 export function App() {
-  const [activeTab, setActiveTab] = useState<TabId>("desk");
-  const [mode, setMode] = useState<AppMode>("replay");
+  const [activeTab, setActiveTab] = useState<TabId>("liveproofs");
+  const [mode, setMode] = useState<AppMode>("testnet");
   const [wallet, setWallet] = useState<WalletSession | null>(null);
   const [walletError, setWalletError] = useState<string | null>(null);
   const [fheSession, setFheSession] = useState<BrowserFheSession | null>(null);
@@ -53,6 +60,39 @@ export function App() {
       fheSession?.dispose();
     };
   }, [fheSession]);
+
+  // Listen to EIP-1193 account/chain switches so FHE session never signs with a stale wallet or wrong chain.
+  useEffect(() => {
+    if (!wallet) return;
+    return subscribeWalletEvents({
+      onAccountsChanged: (accounts) => {
+        setFheSession((prev) => {
+          prev?.dispose();
+          return null;
+        });
+        setLiveFheSdkStatus("unloaded");
+        if (accounts.length === 0 || !isAddress(accounts[0])) {
+          setWallet(null);
+          return;
+        }
+        setWallet((prev) =>
+          prev ? { ...prev, address: accounts[0] as `0x${string}` } : prev
+        );
+      },
+      onChainChanged: (newChainId) => {
+        setFheSession((prev) => {
+          prev?.dispose();
+          return null;
+        });
+        setLiveFheSdkStatus("unloaded");
+        setWallet((prev) =>
+          prev
+            ? { ...prev, chainId: newChainId, isTestnet97: newChainId === 97 }
+            : prev
+        );
+      },
+    });
+  }, [wallet?.address, wallet?.chainId]);
 
   const handleInitFheSdk = async (relayerUrl?: string) => {
     setLiveFheSdkError(null);

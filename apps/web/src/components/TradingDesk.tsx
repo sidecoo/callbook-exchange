@@ -37,6 +37,7 @@ import {
   readLiveOrderReceipt,
   readOperatorStatus,
   sendPreparedTransaction,
+  waitForTestnetReceipt,
   type LiveMarketSnapshot,
   type LiveOrderReceiptSnapshot,
   type WalletSession,
@@ -343,11 +344,20 @@ export function TradingDesk({
           lots: parsedLots,
           limitLevel: selectedLevel,
         });
+        // Refresh live batch snapshot immediately before broadcast so funding delays never cause WrongBatch reverts.
+        setTicketNotice("Refreshing live Chain 97 batch state before broadcast...");
+        let freshSnap = liveSnapshot;
+        try {
+          freshSnap = await readLiveMarketState(marketAddr);
+          setLiveSnapshot(freshSnap);
+        } catch {
+          // Fall back to loaded snapshot if RPC hiccups.
+        }
         const tx = buildSubmitOrderTx({
           marketAddress: marketAddr,
           side,
-          ladderId: liveSnapshot.ladderId,
-          maxBatchId: BigInt(liveSnapshot.currentBatch + 1),
+          ladderId: freshSnap.ladderId,
+          maxBatchId: BigInt(freshSnap.currentBatch + 2),
           encryptedQuantity: encrypted.encryptedQuantity,
           encryptedLimit: encrypted.encryptedLimit,
           inputProof: encrypted.inputProof,
@@ -623,12 +633,21 @@ export function TradingDesk({
       });
       try {
         setFundingLog(`Step 1/3: Sending USDCMock.mint(${wholeUsdc} USDC = ${formatLots(rawMicroUsdc)} raw)...`);
-        await sendPreparedTransaction(session.address, txs.mintUsdc);
-        setFundingLog("Step 2/3: Approving cUSDCMock wrapper...");
-        await sendPreparedTransaction(session.address, txs.approveUsdc);
-        setFundingLog("Step 3/3: Wrapping into confidential cUSDCMock...");
+        const mintHash = await sendPreparedTransaction(session.address, txs.mintUsdc);
+        setFundingLog(`Step 1/3: Waiting for mint confirmation (${shortenHash(mintHash)})...`);
+        await waitForTestnetReceipt(mintHash);
+
+        setFundingLog("Step 2/3: Approving cUSDCMock wrapper (confirm in wallet)...");
+        const approveHash = await sendPreparedTransaction(session.address, txs.approveUsdc);
+        setFundingLog(`Step 2/3: Waiting for approve confirmation (${shortenHash(approveHash)})...`);
+        await waitForTestnetReceipt(approveHash);
+
+        setFundingLog("Step 3/3: Wrapping into confidential cUSDCMock (confirm in wallet)...");
         const wrapHash = await sendPreparedTransaction(session.address, txs.wrapUsdc);
-        setFundingLog(`Shielded ${formatRawUsdc(rawMicroUsdc)} (${shortenHash(wrapHash)}).`);
+        setFundingLog(`Step 3/3: Waiting for wrap confirmation (${shortenHash(wrapHash)})...`);
+        await waitForTestnetReceipt(wrapHash);
+
+        setFundingLog(`Confirmed on Chain 97: shielded ${formatRawUsdc(rawMicroUsdc)} (${shortenHash(wrapHash)}).`);
       } catch (err) {
         setFundingLog(err instanceof Error ? err.message : "Testnet mint/wrap cancelled.");
       }
@@ -981,9 +1000,10 @@ export function TradingDesk({
               <li>Advance via <code>clearStep()</code> &rarr; <code>settle()</code> (KMS public decryption) &rarr; <code>claim([id])</code> &rarr; optional <code>disclose(id, viewer)</code>.</li>
             </ol>
             <p className="privacy-tip mono" style={{ marginTop: "0.4rem" }}>
-              CLI / headless alternative (if browser relayer CORS or wallet is unavailable): run{" "}
-              <code>cd contracts &amp;&amp; forge script script/DeployExchange.s.sol:DeployExchange --rpc-url https://bsc-testnet-rpc.publicnode.com</code>{" "}
-              and advance batches autonomously with <code>cd keeper &amp;&amp; npm start</code> (see README §Live Testnet Workflow).
+              Automated agent / script verification:{" "}
+              <a href="/skill.md" target="_blank" rel="noopener noreferrer" className="footer-link">/skill.md</a> ·{" "}
+              <a href="/llms.txt" target="_blank" rel="noopener noreferrer" className="footer-link">/llms.txt</a> ·{" "}
+              reproducible Chain 97 script in <code>scripts/live-batches/run-external-mm-test.ts</code>.
             </p>
           </div>
 
@@ -1193,7 +1213,12 @@ export function TradingDesk({
                   type="button"
                   className={side === "buy" ? "side-btn buy active" : "side-btn buy"}
                   aria-pressed={side === "buy"}
-                  onClick={() => setSide("buy")}
+                  onClick={() => {
+                    setSide("buy");
+                    if (mode === "testnet" && selectedLevel < 17) {
+                      setSelectedLevel(Math.min(19, Math.max(0, ladderTicks.length - 1)));
+                    }
+                  }}
                 >
                   Buy cWBNB (submitBuy)
                 </button>
@@ -1201,7 +1226,12 @@ export function TradingDesk({
                   type="button"
                   className={side === "sell" ? "side-btn sell active" : "side-btn sell"}
                   aria-pressed={side === "sell"}
-                  onClick={() => setSide("sell")}
+                  onClick={() => {
+                    setSide("sell");
+                    if (mode === "testnet" && selectedLevel > 16) {
+                      setSelectedLevel(Math.min(15, Math.max(0, ladderTicks.length - 1)));
+                    }
+                  }}
                 >
                   Sell cWBNB (submitSell)
                 </button>
@@ -1254,6 +1284,11 @@ export function TradingDesk({
                     </option>
                   ))}
                 </select>
+                {mode === "testnet" && (
+                  <span className="muted-inline mono" style={{ fontSize: "0.75rem" }}>
+                    Demo MM counterparties quote L15–L17: Buy &ge; L16 or Sell &le; L16 crosses immediately.
+                  </span>
+                )}
               </div>
 
               <div className="order-breakdown mono">
@@ -1357,6 +1392,29 @@ export function TradingDesk({
                     {operatorStatus.baseOperator ? "ACTIVE" : "OFF"}
                   </span>
                 )}
+              </div>
+            )}
+
+            {mode === "testnet" && (
+              <div className="privacy-tip mono" style={{ marginBottom: "0.65rem" }}>
+                Need Chain 97 gas? Recommended: <strong>&ge; 0.005 tBNB</strong> for buys (<strong>&ge; 0.02 tBNB</strong> for <code>depositAndWrap</code> sells).{" "}
+                <a
+                  href="https://www.bnbchain.org/en/testnet-faucet"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="footer-link"
+                >
+                  Official BNB Faucet ↗
+                </a>{" "}
+                ·{" "}
+                <a
+                  href="https://faucet.quicknode.com/binance-smart-chain/bnb-testnet"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="footer-link"
+                >
+                  QuickNode Faucet ↗
+                </a>
               </div>
             )}
 
@@ -1523,6 +1581,11 @@ export function TradingDesk({
                           <span>
                             Uniform p*=${liveReceiptClear.clearingPriceUsd} · Price Improvement:{" "}
                             <strong>+{formatRawUsdc(liveReceiptClear.surplusRawUsdc)}</strong>
+                          </span>
+                        )}
+                        {liveReceiptSnap.claimed && liveReceiptClear.fill === 0 && (
+                          <span className="muted-inline">
+                            0 fill: limit price did not cross clearing price p* (or fell outside the rationed tier); 100% of escrowed principal was refunded.
                           </span>
                         )}
                       </div>

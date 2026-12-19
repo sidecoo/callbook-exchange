@@ -214,23 +214,24 @@ describe("COOP / COEP Cross-Origin Isolation & Static Headers", () => {
     expect(status.detail).toContain("single-threaded WASM");
   });
 
-  it("ships Cloudflare Pages public/_headers with COOP same-origin + COEP credentialless + strict CSP", () => {
+  it("ships Cloudflare Pages public/_headers with COOP same-origin + COEP credentialless + strict CSP including Zama S3 key host", () => {
     const headersFile = fs.readFileSync(path.join(WEB_ROOT, "public/_headers"), "utf8");
     expect(headersFile).toContain("Cross-Origin-Opener-Policy: same-origin");
     expect(headersFile).toContain("Cross-Origin-Embedder-Policy: credentialless");
     expect(headersFile).toContain("Content-Security-Policy:");
     expect(headersFile).toContain("wasm-unsafe-eval");
     expect(headersFile).toContain("https://relayer.testnet.zama.org");
+    expect(headersFile).toContain("https://zama-mpc-testnet-public-efd88e2b.s3.eu-west-1.amazonaws.com");
     expect(headersFile).toContain("X-Content-Type-Options: nosniff");
     expect(headersFile).toContain("X-Frame-Options: DENY");
   });
 });
 
 describe("Live Chain-97 Proofs Bundle & Batch Tuple Decoding", () => {
-  it("bundles live BSC Testnet Scenarios A, B, C and Selective Disclosure D with exact on-chain receipts", () => {
+  it("bundles live BSC Testnet Scenarios A, B, C, E and Selective Disclosure D with exact on-chain receipts", () => {
     expect(LIVE_CHAIN_97_PROOFS.chainId).toBe(97);
-    expect(LIVE_CHAIN_97_PROOFS.batches).toHaveLength(3);
-    const [a, b, c] = LIVE_CHAIN_97_PROOFS.batches;
+    expect(LIVE_CHAIN_97_PROOFS.batches).toHaveLength(4);
+    const [a, b, c, e] = LIVE_CHAIN_97_PROOFS.batches;
     expect(a.batchId).toBe(3);
     expect(a.result.ok).toBe(true);
     expect(a.result.volume).toBe(370);
@@ -241,6 +242,11 @@ describe("Live Chain-97 Proofs Bundle & Batch Tuple Decoding", () => {
     expect(c.batchId).toBe(7);
     expect(c.finalState).toBe(4);
     expect(c.result.ok).toBe(false);
+    expect(e.id).toBe("E");
+    expect(e.batchId).toBe(9);
+    expect(e.result.ok).toBe(true);
+    expect(e.result.volume).toBe(170);
+    expect(e.handles).toHaveLength(6);
 
     const d = LIVE_CHAIN_97_PROOFS.disclosure;
     expect(d).not.toBeNull();
@@ -432,13 +438,16 @@ describe("Repo Artifacts, Copy Hygiene & End-to-End UI Rendering", () => {
     }
   });
 
-  it("renders all tabs cleanly, links GitHub repo, never fakes FHE SDK Ready, and fail-closes Live Testnet submission (RT-04)", () => {
+  it("renders Live Chain-97 Proofs by default, links GitHub repo, never fakes FHE SDK Ready, and fail-closes Live Testnet submission (RT-04)", () => {
     render(<App />);
 
     expect(screen.getByText("Callbook Exchange")).toBeInTheDocument();
-    expect(screen.getByText("RECORDED 24-BATCH REPLAY")).toBeInTheDocument();
     expect(screen.queryByText(/FHE SDK Ready/i)).not.toBeInTheDocument();
-    expect(screen.getByText("32-Level Price Ladder")).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: /Live BSC Testnet \(Chain 97\) On-Chain Proofs/i })
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Zero-Backend Agent Selective Disclosure/i)).toBeInTheDocument();
+    expect(screen.getByText(/Scenario E · Batch #9/i)).toBeInTheDocument();
 
     // GitHub repo links present in TopBar & Footer
     const repoLinks = screen
@@ -446,27 +455,21 @@ describe("Repo Artifacts, Copy Hygiene & End-to-End UI Rendering", () => {
       .filter((a) => a.getAttribute("href") === "https://github.com/sidecoo/callbook-exchange");
     expect(repoLinks.length).toBeGreaterThanOrEqual(2);
 
-    // Switch to Live Chain-97 Proofs tab (zero wallet required)
-    fireEvent.click(screen.getByRole("tab", { name: /Live Chain-97 Proofs/i }));
-    expect(
-      screen.getByRole("heading", { name: /Live BSC Testnet \(Chain 97\) On-Chain Proofs/i })
-    ).toBeInTheDocument();
-    expect(screen.getByText(/Zero-Backend Agent Selective Disclosure/i)).toBeInTheDocument();
-
-    // Return to Trading Desk tab
+    // Switch to Trading Desk (defaults to live BSC Testnet mode -> addresses pre-populated & submit fail-closed disabled until @zama-fhe/sdk initialized)
     fireEvent.click(screen.getByRole("tab", { name: /Trading Desk/i }));
-
-    fireEvent.click(screen.getByRole("button", { name: /2\. clearStep\(\)/i }));
-    expect(screen.getByText(/Manual clearStep\(1\)/i)).toBeInTheDocument();
-
-    // Switch to BSC Testnet mode -> live addresses pre-populated & live submit button fail-closed disabled until @zama-fhe/sdk initialized
-    fireEvent.click(screen.getByRole("button", { name: /BSC Testnet \(Chain 97\)/i }));
+    expect(screen.getByText("32-Level Price Ladder")).toBeInTheDocument();
     expect(screen.getByDisplayValue(CHAIN_97_ADDRESSES.TwoSidedMarket)).toBeInTheDocument();
     expect(screen.getByDisplayValue(CHAIN_97_ADDRESSES.ConfidentialWBNB)).toBeInTheDocument();
     expect(screen.getByText("Live FHE SDK: Not Initialized")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Initialize @zama-fhe\/sdk \(Chain 97\)/i })).toBeInTheDocument();
     const submitBtn = screen.getByRole("button", { name: /Live Submit Disabled/i });
     expect(submitBtn).toBeDisabled();
+
+    // Switch to Recorded 24-Batch Replay mode -> manual replay stepping works cleanly
+    fireEvent.click(screen.getByRole("button", { name: /Recorded 24-Batch Replay/i }));
+    expect(screen.getByText("RECORDED 24-BATCH REPLAY")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /2\. clearStep\(\)/i }));
+    expect(screen.getByText(/Manual clearStep\(1\)/i)).toBeInTheDocument();
 
     // Switch to 24-Batch & HCU Proof -> explicit raw cUSDC ($35.83) unit label (RT-09)
     fireEvent.click(screen.getByRole("tab", { name: /24-Batch & HCU Proof/i }));

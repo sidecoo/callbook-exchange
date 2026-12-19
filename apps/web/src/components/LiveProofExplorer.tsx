@@ -4,7 +4,11 @@ import { CHAIN_97_ADDRESSES } from "../contracts/abi";
 import { LIVE_CHAIN_97_PROOFS, type LiveScenarioBatchProof } from "../data/liveProofs";
 import { verifyBatchPublicDecrypt, type DecodedBatchTuple } from "../lib/fheSdk";
 import { formatLots, formatRawUsdc, formatUsdPrice, shortenHash } from "../lib/ladder";
-import { readAclPersistAllowed, readLiveBatchFull, readLiveMarketState } from "../lib/wallet";
+import {
+  countChainOrdersByAttribution,
+  readAclPersistAllowed,
+  readLiveBatchFull,
+} from "../lib/wallet";
 
 interface BatchVerificationResult {
   batchId: number;
@@ -23,7 +27,13 @@ export function LiveProofExplorer() {
   const [verifiedMap, setVerifiedMap] = useState<Record<number, BatchVerificationResult>>({});
   const [verifyError, setVerifyError] = useState<string | null>(null);
 
-  const [liveTotals, setLiveTotals] = useState<{ currentBatch: number; nOrders: number } | null>(null);
+  const [liveTotals, setLiveTotals] = useState<{
+    currentBatch: number;
+    nOrders: number;
+    demoOrders: number;
+    externalOrders: number;
+  } | null>(null);
+  const [refreshingTotals, setRefreshingTotals] = useState<boolean>(false);
   const [aclChecking, setAclChecking] = useState<boolean>(false);
   const [customJudgeAddr, setCustomJudgeAddr] = useState<string>("");
   const [aclLiveResult, setAclLiveResult] = useState<{
@@ -34,17 +44,28 @@ export function LiveProofExplorer() {
   } | null>(null);
   const [aclError, setAclError] = useState<string | null>(null);
 
-  const verifiedScenarioOrders = proof.batches.reduce((acc, b) => acc + b.orders.length, 0);
-  const demoOrderCount = Math.max(verifiedScenarioOrders, proof.totalDisclosedDemoOrders);
-  const externalOrderCount =
-    liveTotals !== null ? Math.max(0, liveTotals.nOrders - demoOrderCount) : null;
+  const disclosedDemoAddresses = [
+    ...proof.demoParticipantsDisclosure.buyers.map((b) => b.address),
+    ...proof.demoParticipantsDisclosure.sellers.map((s) => s.address),
+  ];
+  const demoOrderCount = liveTotals ? liveTotals.demoOrders : proof.totalDisclosedDemoOrders;
+  const externalOrderCount = liveTotals ? liveTotals.externalOrders : null;
 
   const handleRefreshChainCounters = async () => {
+    setVerifyError(null);
+    setRefreshingTotals(true);
     try {
-      const snap = await readLiveMarketState(proof.marketAddress);
-      setLiveTotals({ currentBatch: snap.currentBatch, nOrders: snap.nOrders });
+      const counts = await countChainOrdersByAttribution(proof.marketAddress, disclosedDemoAddresses);
+      setLiveTotals({
+        currentBatch: counts.currentBatch,
+        nOrders: counts.totalOrders,
+        demoOrders: counts.demoOrders,
+        externalOrders: counts.externalOrders,
+      });
     } catch (err) {
       setVerifyError(err instanceof Error ? err.message : "Failed to query Chain 97 RPC.");
+    } finally {
+      setRefreshingTotals(false);
     }
   };
 
@@ -118,8 +139,13 @@ export function LiveProofExplorer() {
       <section className="panel" aria-label="Live BSC Testnet verification overview">
         <div className="panel-head">
           <h2>Live BSC Testnet (Chain 97) On-Chain Proofs — Zero Wallet Required</h2>
-          <button type="button" className="btn btn-secondary btn-sm" onClick={() => void handleRefreshChainCounters()}>
-            Refresh Live Chain 97 Counters
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            disabled={refreshingTotals}
+            onClick={() => void handleRefreshChainCounters()}
+          >
+            {refreshingTotals ? "Scanning On-Chain Owners..." : "Refresh Live Chain 97 Counters"}
           </button>
         </div>
         <p className="panel-subcopy">
@@ -199,7 +225,8 @@ export function LiveProofExplorer() {
                   <div className="receipt-meta mono" style={{ flexWrap: "wrap", gap: "0.75rem" }}>
                     <span>
                       Orders: {b.orders.filter((o) => o.side === "buy").length} bids /{" "}
-                      {b.orders.filter((o) => o.side === "sell").length} asks (demo MM)
+                      {b.orders.filter((o) => o.side === "sell").length} asks (
+                      {b.orderSourceLabel ?? "disclosed demo MM"})
                     </span>
                     {isSettled && b.clearingPrice !== undefined ? (
                       <>
@@ -218,6 +245,12 @@ export function LiveProofExplorer() {
                       <span>0-HCU Sub-Quorum Fast-Cancel ({clearActs.length} clearStep tx)</span>
                     )}
                   </div>
+
+                  {b.externalDecryptSummary && (
+                    <div className="decrypted-box mono" style={{ marginTop: "0.55rem" }}>
+                      {b.externalDecryptSummary}
+                    </div>
+                  )}
 
                   <div className="address-chips mono" style={{ marginTop: "0.6rem" }}>
                     {settleAct?.txHash && (

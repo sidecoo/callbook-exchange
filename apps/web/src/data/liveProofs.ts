@@ -22,7 +22,7 @@ export interface LiveKeeperActionProof {
 }
 
 export interface LiveScenarioBatchProof {
-  id: "A" | "B" | "C";
+  id: "A" | "B" | "C" | "E";
   name: string;
   batchId: number;
   ladderId: Hex;
@@ -30,6 +30,8 @@ export interface LiveScenarioBatchProof {
   clearingPrice?: number;
   finalState: number;
   rollTx?: Hex | null;
+  orderSourceLabel?: string;
+  externalDecryptSummary?: string;
   orders: LiveOrderProof[];
   result: {
     ok: boolean;
@@ -577,6 +579,135 @@ export const LIVE_CHAIN_97_PROOFS: LiveChain97ProofBundle = {
           kind: "claimRefund",
           txHash: "0x43e3b34774c8bc61598ee0fca5563c3ac86a8bbda831a15175a492f786c23bea",
           orderIds: [16],
+        },
+      ],
+    },
+    {
+      id: "E",
+      name: "Instant-Counterparty Demo MM + Single External Order (#17)",
+      batchId: 9,
+      ladderId: "0x07eb789fbe727abfe4d452286478a2d94db950e020761ca939d84f55336fdb32",
+      closeAt: 1797678657,
+      clearingPrice: 600,
+      finalState: 5,
+      orderSourceLabel: "1 test-wallet order outside 6 demo-MM wallets + 5 event-triggered demo MM backfills",
+      externalDecryptSummary:
+        "Order #17 (0x120F...0443) EIP-712 userDecrypt (16,406 ms): limit=L19 ($609), fill=50/50 lots, payment=30,000 raw cUSDC, refund=450 raw cUSDC (+$9/BNB = +1.48% price improvement).",
+      orders: [
+        {
+          label: "external-test-wallet",
+          owner: "0x120F3C9D46EC5fd8CB9714217510d816261b0443",
+          side: "buy",
+          lots: 50,
+          limitLevel: 19,
+          limitPrice: 609,
+          orderId: 17,
+          txHash: "0xd96343399fa7ca21e96d42be3770875b1458e4c8f6c06c446869009cd802a125",
+          blockNumber: 149374833,
+          gasUsed: "5855886",
+          encryptMs: 15679,
+        },
+        {
+          label: "demo-buyer-1",
+          owner: "0x534DCb2C226949B4E97b2e89de4cF26CB30581a1",
+          side: "buy",
+          lots: 80,
+          limitLevel: 17,
+          limitPrice: 603,
+          orderId: 18,
+          txHash: "0x3869576060357ff26bc33d81754bcd7dc7187e9fa3a6e7149d390442da8408bb",
+          blockNumber: 149374836,
+          gasUsed: "5855886",
+          encryptMs: 0,
+        },
+        {
+          label: "demo-buyer-2",
+          owner: "0x665f574c0FdcdF76095fA80184E68AbEc2cf6ed0",
+          side: "buy",
+          lots: 90,
+          limitLevel: 16,
+          limitPrice: 600,
+          orderId: 19,
+          txHash: "0x56f179016a70f204aeb2fdbd22aa0b8e42b26eb3ea36559a1260772a7b6b8410",
+          blockNumber: 149374836,
+          gasUsed: "5980209",
+          encryptMs: 0,
+        },
+        {
+          label: "demo-seller-1",
+          owner: "0xfEef636626cB6446d4a158aDD3F938bA61Ae6F80",
+          side: "sell",
+          lots: 80,
+          limitLevel: 15,
+          limitPrice: 597,
+          orderId: 20,
+          txHash: "0x07170b3b698078870f1c87303a2ad097eb71f6098de90ad32c941b49576797d0",
+          blockNumber: 149374836,
+          gasUsed: "4666642",
+          encryptMs: 0,
+        },
+        {
+          label: "demo-seller-2",
+          owner: "0x8145d89A6bae021D746676c8a91717F880164671",
+          side: "sell",
+          lots: 90,
+          limitLevel: 16,
+          limitPrice: 600,
+          orderId: 21,
+          txHash: "0x4d827029187ff9fba60486087395df8825932fe401f9c79829f4d4bc3fdb9d9f",
+          blockNumber: 149374836,
+          gasUsed: "4790942",
+          encryptMs: 0,
+        },
+        {
+          label: "demo-seller-3",
+          owner: "0xDFCE3eE19AF68F928277E9322A9b360A621bA663",
+          side: "sell",
+          lots: 100,
+          limitLevel: 17,
+          limitPrice: 603,
+          orderId: 22,
+          txHash: "0x4c84f0af2f88a2a545e0671e530860982c4c5cfd8b36a1e99ebad23bcf5a1540",
+          blockNumber: 149374836,
+          gasUsed: "4790942",
+          encryptMs: 0,
+        },
+      ],
+      result: {
+        ok: true,
+        k: 16,
+        volume: 170,
+        buyersRationed: true,
+        priority: 130,
+        level: 220,
+      },
+      handles: [
+        "0x2efbf9b064728f056ddb66e3d15362f322173336afff00000000000000610000",
+        "0x825abdad5591abf18d6844e62cf5eed9a73e99bf88ff00000000000000610200",
+        "0x251d09d9f8129cecdb718b12e4d8dd8d8d155bbb2eff00000000000000610500",
+        "0xa722c50fe49fb5a6f16ebe6aefb313bc43efb9f710ff00000000000000610000",
+        "0x69cb44458dc453e6df6b10cb302d7fa68cf0c6a674ff00000000000000610500",
+        "0x734ed2e83283550c4e292fec341b9afa0f843cbe06ff00000000000000610500",
+      ],
+      keeperActions: [
+        {
+          kind: "settle",
+          txHash: "0x2fdd7a3cb7c5dfb3f5665c503b10cf1bdc16cd031da04bd39ce2911782db5165",
+        },
+        {
+          kind: "claim",
+          txHash: "0xa0801d35778c72689a6b3e8f572d2b506f5f1d79ab7cc9e88d2f91bcd7b12e90",
+          orderIds: [20, 21, 22],
+        },
+        {
+          kind: "claim",
+          txHash: "0x2f25bb54732c028a74c898b489ca501f9a181281faf9d40480d1fd19d7f11c4d",
+          orderIds: [17, 18],
+        },
+        {
+          kind: "claim",
+          txHash: "0x640ec6a8cf1554eb07821c478d44341cbce3b8db83cf7a810fc74dd1133ecce1",
+          orderIds: [19],
         },
       ],
     },

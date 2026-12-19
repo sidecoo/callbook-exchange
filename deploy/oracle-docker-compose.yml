@@ -1,0 +1,62 @@
+# Production / Testnet dual-container deployment for Callbook Exchange (Chain 97).
+# Separates the 128 MB autonomous keeper from the testnet instant-counterparty demo MM
+# so heavy TFHE pre-encryption never affects keeper RSS.
+#
+# Required host setup (never commit secrets):
+#   1. Create .env (chmod 600) with CHAIN_ID, RPC_URL, MARKET_ADDRESS, PRIVATE_KEY, RELAYER_URL.
+#   2. Place the 6-wallet JSON at ./secrets/demo-wallets.json (chmod 600).
+#   3. Create writable state dir (/var/lib/callbook or ./state) owned by container UID.
+
+services:
+  callbook-keeper:
+    build: ../keeper
+    container_name: callbook-exchange-keeper
+    restart: unless-stopped
+    read_only: true
+    mem_limit: 128m
+    memswap_limit: 128m
+    deploy:
+      resources:
+        limits:
+          memory: 128M
+          cpus: "0.5"
+    env_file:
+      - .env
+    environment:
+      - STATE_FILE=/state/keeper-state.json
+      - PEER_STATE_FILE=/state/demo-mm-state.json
+      - HEALTH_PORT=${HEALTH_PORT:-9197}
+      - MIN_FUEL_BNB=${MIN_FUEL_BNB:-0.003}
+    ports:
+      - "${HEALTH_BIND_HOST:-127.0.0.1}:${HEALTH_PORT:-9197}:9197"
+    volumes:
+      - ${STATE_DIR:-./state}:/state
+
+  callbook-demo-mm:
+    build: ../scripts/demo-mm
+    container_name: callbook-exchange-demo-mm
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    mem_limit: 768m
+    memswap_limit: 768m
+    deploy:
+      resources:
+        limits:
+          memory: 768M
+          cpus: "1.0"
+    environment:
+      - RPC_URL=${RPC_URL:-https://bsc-testnet-rpc.publicnode.com}
+      - RELAYER_URL=${RELAYER_URL:-https://relayer.testnet.zama.org}
+      - MARKET_ADDRESS=${MARKET_ADDRESS:-0xD0D4DEa970Ff4a908A964d094aCf84D79840301E}
+      - DEMO_WALLETS_FILE=/run/secrets/demo-wallets.json
+      - MM_STATE_FILE=/state/demo-mm-state.json
+      - MM_CACHE_FILE=/state/demo-mm-cache.json
+      - POLL_INTERVAL_MS=${POLL_INTERVAL_MS:-4000}
+      - MAX_DAILY_BATCHES=${MAX_DAILY_BATCHES:-20}
+      - MIN_BUYER_TBNB=${MIN_BUYER_TBNB:-0.0015}
+      - MIN_SELLER_TBNB=${MIN_SELLER_TBNB:-0.0012}
+    volumes:
+      - ${STATE_DIR:-./state}:/state
+      - ./secrets/demo-wallets.json:/run/secrets/demo-wallets.json:ro

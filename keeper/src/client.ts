@@ -410,6 +410,10 @@ export class ViemMarketAdapter implements MarketAdapter {
     });
   }
 
+  async getKeeperBalanceWei(): Promise<bigint> {
+    return this.publicClient.getBalance({ address: this.account.address });
+  }
+
   private async resolveKmsExtraData(): Promise<{ requestExtraData: Hex; proofExtraData: Hex }> {
     if (!this.kmsVerifierAddress) {
       return encodeKmsExtraDataV1(0n);
@@ -418,17 +422,30 @@ export class ViemMarketAdapter implements MarketAdapter {
     if (this.cachedKmsContext && now - this.cachedKmsContext.fetchedAt < KMS_CONTEXT_TTL_MS) {
       return encodeKmsExtraDataV1(this.cachedKmsContext.id);
     }
-    try {
-      const id = await this.publicClient.readContract({
-        address: this.kmsVerifierAddress,
-        abi: KMS_VERIFIER_ABI,
-        functionName: "getCurrentKmsContextId",
-      });
-      this.cachedKmsContext = { id, fetchedAt: now };
-      return encodeKmsExtraDataV1(id);
-    } catch {
-      return encodeKmsExtraDataV1(0n);
+    let lastErr: unknown;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        const id = await this.publicClient.readContract({
+          address: this.kmsVerifierAddress,
+          abi: KMS_VERIFIER_ABI,
+          functionName: "getCurrentKmsContextId",
+        });
+        this.cachedKmsContext = { id, fetchedAt: Date.now() };
+        return encodeKmsExtraDataV1(id);
+      } catch (err) {
+        lastErr = err;
+        await new Promise((r) => setTimeout(r, 400 * (attempt + 1)));
+      }
     }
+    // Keep last known good context if RPC briefly fails; never silently downgrade to contextId=0.
+    if (this.cachedKmsContext) {
+      return encodeKmsExtraDataV1(this.cachedKmsContext.id);
+    }
+    throw new Error(
+      `Failed to read KMSVerifier.getCurrentKmsContextId() after 3 attempts: ${
+        lastErr instanceof Error ? lastErr.message : String(lastErr)
+      }`,
+    );
   }
 
   async publicDecrypt(handles: `0x${string}`[]): Promise<DecryptionBundle> {

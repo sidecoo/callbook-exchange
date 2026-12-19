@@ -18,7 +18,15 @@ Callbook Exchange is a continuous, admin-free, two-sided confidential batch exch
 
 All 5 scenarios below executed live against our immutable, Sourcify-verified `TwoSidedMarket` (`0xD0D4DEa970Ff4a908A964d094aCf84D79840301E`), official `cUSDCMock` (`0xbD87...9e78`), Zama Relayer v2 (`https://relayer.testnet.zama.org/v2/public-decrypt`), and live `BNB_KMS_VERIFIER` (`0x1F7C...cdcB`, threshold `7`, `FHE.checkSignatures()`). Full machine-readable transcripts: [`docs/live-proofs-chain97.json`](docs/live-proofs-chain97.json) and [`docs/live-demo-mm-proof-chain97.json`](docs/live-demo-mm-proof-chain97.json).
 
-> **Honest Order Attribution (Chain 97, `nOrders = 23` as of 2026-12-19)**: `22` orders were submitted by 6 explicitly disclosed, side-separated testnet demo wallets (3 buyers, 3 sellers; including 2 pre-run orders in Batch `#2` and 5 event-triggered demo MM backfill orders in Batch `#9`). `1` order (`#17`, Batch `#9`) was submitted by an independent fresh external test wallet (`0x120F...0443`) to verify single-order live settlement.
+> **Honest Order Attribution (Chain 97, `nOrders = 23` as of 2026-12-19)**: `22` orders were submitted by 6 explicitly disclosed, side-separated testnet demo wallets (3 buyers, 3 sellers; including 2 pre-run orders in Batch `#2` and 5 event-triggered demo MM backfill orders in Batch `#9`). `1` order (`#17`, Batch `#9`) was submitted by a fresh test wallet we operate (`0x120F...0443`), strictly outside the 6 disclosed demo-MM wallets, to verify single-order live settlement. Note: `latestSettled` is the **price-anchor batch** (updated only when matched volume `>= minAnchorVolume = 10,000` lots to resist dust ladder drift); settled verification batches (`#3`, `#5`, `#9`) have `info(batch).state == 5 (SETTLED)` and non-zero `result(batch)`.
+
+### Judge 5-Minute Quickstart (Zero Wallet or MetaMask)
+
+1. **Zero-Wallet Verification (~30s)**: Open [callbook.sidecoo.com](https://callbook.sidecoo.com) (lands on **Live Chain-97 Proofs**). Click **Re-Verify Live KMS Public Decryption** on Batch `#3`, `#5`, or `#9` to call Zama Relayer v2 live in your browser and confirm **`EXACT 6/6 MATCH`**, then click **Query Live `BNB_ACL_HOST`** (or enter any address) to verify on-chain selective disclosure.
+2. **Live MetaMask End-to-End Trade (~3 min)**:
+   - Grab free Chain 97 tBNB (`>= 0.005 tBNB` for buys; `>= 0.02 tBNB` for `depositAndWrap` sells) from [Official BNB Chain Faucet](https://www.bnbchain.org/en/testnet-faucet) or [QuickNode Faucet](https://faucet.quicknode.com/binance-smart-chain/bnb-testnet).
+   - Switch to **Trading Desk** (defaults to live BSC Testnet Chain 97), connect MetaMask/Rabby, click **Mint & Wrap** (waits sequentially for each receipt), click **Approve Operator**, and click **Initialize `@zama-fhe/sdk` (Chain 97)** (`~6s`).
+   - Submit **Buy `>= L16`** (default `L19 = $609`) or **Sell `<= L16`** (default `L15 = $597`) to cross our live disclosed demo MM (`L15–L17`); within 60s + 6 `clearStep`s the 24/7 Oracle keeper settles and claims your order so you can run **Inspect & Decrypt** (0-gas EIP-712 `userDecrypt`) to see your fill and price improvement.
 
 | Live Scenario (Chain 97) | Batch | Outcome | Clearing / Proof Details | Key Live BscScan Tx |
 | --- | :---: | --- | --- | --- |
@@ -62,7 +70,7 @@ Instead of relying on generic MEV slogans, we measured 72 hours of live BSC Main
 | **Confidential WBNB (`cWBNB`)** | `contracts/src/ConfidentialWBNB.sol` | Unmodified OpenZeppelin `ERC7984ERC20Wrapper` v0.5.3 + `ZamaMultiChainConfig` over 18-decimal WBNB (`decimals = 6`, `rate = 10^12`), plus `depositAndWrap(to)` for single-tx native BNB wrapping. |
 | **Deployment Script** | `contracts/script/DeployExchange.s.sol` | Deploys `ConfidentialWBNB`, `MarketFactory`, and `cWBNB/cUSDCMock` market with post-deploy invariant checks. |
 | **Autonomous Keeper** | `keeper/` | Lightweight TypeScript state machine (`roll` / `clearStep` / Relayer v2 `/v2/public-decrypt` + dynamic `KMSVerifier.getCurrentKmsContextId()` + `settle` / `claim` / `claimRefund` / `abort` / `withdraw`) with `HCUBlockLimitExceeded` (`0xad251174`) deferral, atomic `svc-state-v1` heartbeat, and hard **128 MB** Docker memory cap (`101.9 MB` live RSS measured). |
-| **Instant-Counterparty Demo MM** | `scripts/demo-mm/counterparty-bot.ts` | Separate testnet-only process (isolated from keeper memory) holding pre-encrypted counterparties across 6 side-separated demo wallets; watches for external orders and backfills inside the 60s window so single external test orders settle cleanly. |
+| **Instant-Counterparty Demo MM** | `scripts/demo-mm/counterparty-bot.ts`, `deploy/oracle-docker-compose.yml` | Separate testnet-only container (isolated from 128 MB keeper memory) caching pre-encrypted counterparties across 6 side-separated demo wallets with per-wallet fuel & `isOperator` health checks; watches for external orders and backfills inside the 60s window so single external test orders settle cleanly. |
 | **Web Terminal** | `apps/web/` | Static React + Vite + Viem frontend deployed at [callbook.sidecoo.com](https://callbook.sidecoo.com) with zero-wallet **Live Chain-97 Proofs** (live browser KMS public re-verification + `BNB_ACL_HOST` audit), offline 24-batch deterministic replay, live BSC Testnet mode with `@zama-fhe/sdk` v3.9.2 browser encryption & EIP-712 `userDecrypt` (`1-day permitTTL`, IndexedDB 24h key cache, Sepolia RPC failover, EIP-6963 discovery, strict CSP + COOP/COEP headers), Order-Watching Lab, and zero-backend `/skill.md` + `/llms.txt` disclosure workflow. |
 
 ### Design Tradeoffs vs. Alternative Confidential Execution Models
@@ -202,16 +210,17 @@ Live keeper environment variables (values not committed): `CHAIN_ID`, `RPC_URL`,
 cd apps/web
 npm install
 npm run typecheck
-npm test          # 20 Vitest suites (conservation, HCU, ABI parity, Chain-97 proofs & tuple decoder, CSP/COOP/COEP, visibility.json <-> THREAT-MODEL.md parity)
-npm run build     # Produces dist/ + copies @zama-fhe/sdk encrypt.worker.js (all files strictly < 25 MiB)
-npm run dev       # Local dev server with COOP: same-origin + COEP: credentialless + strict CSP headers
+npm test                           # 20 Vitest suites (conservation, HCU, ABI parity, Chain-97 proofs & tuple decoder, CSP/COOP/COEP, visibility.json <-> THREAT-MODEL.md parity)
+npm run build                      # Produces dist/ + copies @zama-fhe/sdk encrypt.worker.js (all files strictly < 25 MiB)
+python scripts/e2e_csp_verify.py   # Real headless Chromium E2E under exact public/_headers CSP + COOP/COEP (live S3 key fetch, TFHE encrypt, live KMS re-verify, 0 CSP errors)
+npm run dev                        # Local dev server with COOP: same-origin + COEP: credentialless + strict CSP headers
 ```
 
 ### Live BSC Testnet (Chain 97) End-to-End Workflow
 
-1. **Zero-wallet live verification (`https://callbook.sidecoo.com` -> `Live Chain-97 Proofs`)**: No wallet or key download required. Click **Re-Verify Live KMS Public Decryption** on Batch `#3` or `#5` to call Zama Relayer v2 live in your browser and compare all 6 fields against on-chain `result(batchId)`, or click **Query Live `BNB_ACL_HOST`** (with any custom address) to verify selective disclosure ACL state directly on Chain 97.
-2. **Browser trading & `userDecrypt` (`Trading Desk` -> `BSC Testnet (Chain 97)`)**: Connect an EIP-6963 / EIP-1193 wallet on chain 97, wrap `cUSDCMock` / `depositAndWrap()` tBNB, approve `setOperator()` with selectable expiry (`24h` / `7d` / `30d`, or `Revoke`), initialize `@zama-fhe/sdk` v3.9.2 (with 24h IndexedDB key cache and Sepolia RPC failover), submit encrypted `(euint64 q, euint8 L)` orders, and click **Decrypt Shielded Balances** / **Decrypt Order Receipt** via EIP-712 `userDecrypt` (`1-day permitTTL`, one-click **Forget Permits**). Until `@zama-fhe/sdk` finishes live initialization, submission stays strictly fail-closed disabled.
-3. **CLI / headless & agent path**: Read [`/skill.md`](apps/web/public/skill.md) or run [`scripts/live-batches/run-scenarios.ts`](scripts/live-batches/run-scenarios.ts) / `cd keeper && npm start` directly against Chain 97 `TwoSidedMarket` (`0xD0D4DEa970Ff4a908A964d094aCf84D79840301E`).
+1. **Zero-wallet live verification (`https://callbook.sidecoo.com` — default `Live Chain-97 Proofs` tab)**: No wallet or key download required. Click **Re-Verify Live KMS Public Decryption** on Batch `#3`, `#5`, or `#9` to call Zama Relayer v2 live in your browser and compare all 6 fields against on-chain `result(batchId)`, click **Refresh Live Chain 97 Counters** (counts on-chain `receipt(i).owner` directly against the 6 disclosed demo wallets), or click **Query Live `BNB_ACL_HOST`** (with any custom address) to verify selective disclosure ACL state directly on Chain 97.
+2. **Browser trading & `userDecrypt` (`Trading Desk` — defaults to `BSC Testnet (Chain 97)`)**: Connect an EIP-6963 / EIP-1193 wallet on chain 97 (auto-resets FHE session on `accountsChanged`/`chainChanged`), wrap `cUSDCMock` (sequential receipt confirmation) / `depositAndWrap()` tBNB, approve `setOperator()` with selectable expiry (`24h` / `7d` / `30d`, or `Revoke`), initialize `@zama-fhe/sdk` v3.9.2 (with 24h IndexedDB key cache and Sepolia RPC failover), submit encrypted `(euint64 q, euint8 L)` orders (auto-refreshes live batch state right before broadcast), and click **Unlock Balances** / **Inspect & Decrypt** via EIP-712 `userDecrypt` (`1-day permitTTL`, one-click **Forget Permits**). Until `@zama-fhe/sdk` finishes live initialization, submission stays strictly fail-closed disabled.
+3. **CLI / headless & agent path**: Read [`/skill.md`](apps/web/public/skill.md) / [`/llms.txt`](apps/web/public/llms.txt) or reproduce Scenario E directly with [`scripts/live-batches/run-external-mm-test.ts`](scripts/live-batches/run-external-mm-test.ts) and [`deploy/oracle-docker-compose.yml`](deploy/oracle-docker-compose.yml).
 
 ---
 

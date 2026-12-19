@@ -603,3 +603,89 @@ export async function sendPreparedTransaction(
     ...(tx.gas !== undefined ? { gas: tx.gas } : {}),
   });
 }
+
+export async function waitForTestnetReceipt(hash: Hex, rpcUrl?: string): Promise<void> {
+  const client = getPublicTestnetClient(rpcUrl);
+  const receipt = await client.waitForTransactionReceipt({ hash, timeout: 90_000 });
+  if (receipt.status !== "success") {
+    throw new Error(`Transaction ${hash} reverted on BSC Testnet.`);
+  }
+}
+
+export function subscribeWalletEvents(handlers: {
+  onAccountsChanged: (accounts: string[]) => void;
+  onChainChanged: (chainId: number) => void;
+}): () => void {
+  const provider = getActiveEip1193Provider();
+  if (!provider || typeof provider.on !== "function") {
+    return () => {};
+  }
+  const handleAccounts = (accounts: unknown) => {
+    if (Array.isArray(accounts)) {
+      handlers.onAccountsChanged(accounts.filter((a): a is string => typeof a === "string"));
+    }
+  };
+  const handleChain = (chainHex: unknown) => {
+    if (typeof chainHex === "string") {
+      handlers.onChainChanged(Number.parseInt(chainHex, 16));
+    }
+  };
+  provider.on("accountsChanged", handleAccounts);
+  provider.on("chainChanged", handleChain);
+  return () => {
+    provider.removeListener?.("accountsChanged", handleAccounts);
+    provider.removeListener?.("chainChanged", handleChain);
+  };
+}
+
+export async function countChainOrdersByAttribution(
+  marketAddress: Address,
+  demoAddresses: readonly Address[],
+  rpcUrl?: string
+): Promise<{
+  currentBatch: number;
+  totalOrders: number;
+  demoOrders: number;
+  externalOrders: number;
+}> {
+  const client = getPublicTestnetClient(rpcUrl);
+  const [currentBatch, totalOrdersBig] = await Promise.all([
+    client.readContract({ address: marketAddress, abi: TWO_SIDED_MARKET_ABI, functionName: "current" }),
+    client.readContract({ address: marketAddress, abi: TWO_SIDED_MARKET_ABI, functionName: "nOrders" }),
+  ]);
+  const totalOrders = Number(totalOrdersBig);
+  const demoSet = new Set(demoAddresses.map((a) => a.toLowerCase()));
+  let demoOrders = 0;
+  let externalOrders = 0;
+
+  // Query on-chain receipt(i).owner in bounded batches so attribution never relies on hardcoded offsets.
+  const CHUNK = 12;
+  for (let start = 0; start < totalOrders; start += CHUNK) {
+    const end = Math.min(totalOrders, start + CHUNK);
+    const ids = Array.from({ length: end - start }, (_, idx) => BigInt(start + idx));
+    const receipts = await Promise.all(
+      ids.map((id) =>
+        client.readContract({
+          address: marketAddress,
+          abi: TWO_SIDED_MARKET_ABI,
+          functionName: "receipt",
+          args: [id],
+        })
+      )
+    );
+    for (const r of receipts) {
+      if (demoSet.has(r.owner.toLowerCase())) {
+        demoOrders += 1;
+      } else {
+        externalOrders += 1;
+      }
+    }
+  }
+
+  return {
+    currentBatch: Number(currentBatch),
+    totalOrders,
+    demoOrders,
+    externalOrders,
+  };
+}

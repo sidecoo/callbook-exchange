@@ -3,7 +3,7 @@
  *
  * Runs as a separate process from the 128 MB keeper so heavy TFHE encryption never increases
  * keeper RSS. Pre-encrypts 3 buyer + 3 seller orders across 6 distinct, side-separated demo
- * wallets on startup (ciphertexts bind only to (market, trader), not batchId).
+ * wallets (and caches the ciphertexts + daily counters to disk so container restarts resume in <1s).
  *
  * Whenever an EXTERNAL trader submits an order into an OPEN batch that has not yet reached
  * the 3-bid / 3-ask quorum, this bot immediately broadcasts the pre-encrypted counterparties
@@ -14,14 +14,17 @@
  *   - 6 separate wallets (3 buyers, 3 sellers) — never self-crosses on the same address.
  *   - Small lot sizes (total < 10,000-lot minAnchorVolume) centered around L16 so demo orders
  *     do not drift the rolling ladder center.
- *   - Daily batch cap (MAX_DAILY_BATCHES) to prevent testnet gas griefing.
- *   - Atomic svc-state-v1 heartbeat file (MM_STATE_FILE) for operations monitoring.
+ *   - Persistent daily batch cap (MAX_DAILY_BATCHES) + quote cache across restarts.
+ *   - Per-wallet tBNB balance & ERC-7984 isOperator pre-checks reported in svc-state-v1 health file.
+ *   - Partial-failure resilient broadcast via Promise.allSettled (retries missing legs on next poll).
  */
 
 import fs from "node:fs";
+import path from "node:path";
 import {
   createPublicClient,
   createWalletClient,
+  formatEther,
   http,
   parseAbi,
   type Address,
@@ -37,10 +40,17 @@ import { node as nodeRelayer } from "@zama-fhe/sdk/node";
 const RPC_URL = process.env.RPC_URL || "https://bsc-testnet-rpc.publicnode.com";
 const RELAYER_URL = process.env.RELAYER_URL || "https://relayer.testnet.zama.org";
 const MARKET_ADDR = (process.env.MARKET_ADDRESS || "0xD0D4DEa970Ff4a908A964d094aCf84D79840301E") as Address;
+const CWBNB_ADDR = (process.env.CWBNB_ADDRESS || "0xA4F5dD56813f1AC0d1382cFBB8f298714e2031D4") as Address;
+const CUSDC_ADDR = (process.env.CUSDC_ADDRESS || "0xbD875FBC6048461f703691793049Da082CeF9e78") as Address;
 const DEMO_WALLETS_FILE = process.env.DEMO_WALLETS_FILE;
 const STATE_FILE = process.env.MM_STATE_FILE?.trim();
+const CACHE_FILE =
+  process.env.MM_CACHE_FILE?.trim() ||
+  (STATE_FILE ? path.join(path.dirname(STATE_FILE), "demo-mm-cache.json") : "");
 const POLL_MS = Number(process.env.POLL_INTERVAL_MS || "4000");
 const MAX_DAILY_BATCHES = Number(process.env.MAX_DAILY_BATCHES || "20");
+const MIN_BUYER_TBNB = Number(process.env.MIN_BUYER_TBNB || "0.0015");
+const MIN_SELLER_TBNB = Number(process.env.MIN_SELLER_TBNB || "0.0012");
 const ORDER_FEE_WEI = 100_000_000_000_000n;
 const MIN_GAS_PRICE = 100_000_000n;
 
@@ -52,6 +62,10 @@ const MARKET_ABI = parseAbi([
   "function receipt(uint256 id) view returns ((address owner, uint64 batch, bool buy, bool claimed, bytes32 limit, bytes32 requested, bytes32 q, bytes32 need, bytes32 escrow, bytes32 fill, bytes32 payment, bytes32 refund, bytes32 baseDebt, bytes32 quoteDebt))",
   "function submitBuy(bytes32 ladderId, uint64 maxBatchId, bytes32 q, bytes32 limit, bytes proof) external payable returns (uint256)",
   "function submitSell(bytes32 ladderId, uint64 maxBatchId, bytes32 q, bytes32 limit, bytes proof) external payable returns (uint256)",
+]);
+
+const ERC7984_ABI = parseAbi([
+  "function isOperator(address holder, address spender) view returns (bool)",
 ]);
 
 interface WalletEntry {
@@ -73,6 +87,22 @@ interface PreEncryptedQuote {
   encryptedQuantity: Hex;
   encryptedLimit: Hex;
   inputProof: Hex;
+}
+
+interface PersistedCache {
+  marketAddress: Address;
+  dayKey: string;
+  dailyFilledBatches: number;
+  totalFilledBatches: number;
+  quotes: Array<{
+    address: Address;
+    side: "buy" | "sell";
+    lots: number;
+    limitLevel: number;
+    encryptedQuantity: Hex;
+    encryptedLimit: Hex;
+    inputProof: Hex;
+  }>;
 }
 
 const publicClient = createPublicClient({
@@ -107,6 +137,81 @@ function writeHealth(ok: boolean, detail: Record<string, unknown>) {
   }
 }
 
+function saveCache(
+  dayKey: string,
+  dailyFilledBatches: number,
+  totalFilledBatches: number,
+  quotes: PreEncryptedQuote[],
+) {
+  if (!CACHE_FILE) return;
+  try {
+    const payload: PersistedCache = {
+      marketAddress: MARKET_ADDR,
+      dayKey,
+      dailyFilledBatches,
+      totalFilledBatches,
+      quotes: quotes.map((q) => ({
+        address: q.wallet.address,
+        side: q.side,
+        lots: q.lots,
+        limitLevel: q.limitLevel,
+        encryptedQuantity: q.encryptedQuantity,
+        encryptedLimit: q.encryptedLimit,
+        inputProof: q.inputProof,
+      })),
+    };
+    const tmp = `${CACHE_FILE}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(payload, null, 2));
+    fs.renameSync(tmp, CACHE_FILE);
+  } catch {
+    // Best-effort cache persistence
+  }
+}
+
+function loadCache(wallets: DemoWalletSet): {
+  quotes: PreEncryptedQuote[] | null;
+  dayKey: string;
+  dailyFilledBatches: number;
+  totalFilledBatches: number;
+} {
+  const today = new Date().toISOString().slice(0, 10);
+  if (!CACHE_FILE || !fs.existsSync(CACHE_FILE)) {
+    return { quotes: null, dayKey: today, dailyFilledBatches: 0, totalFilledBatches: 0 };
+  }
+  try {
+    const parsed = JSON.parse(fs.readFileSync(CACHE_FILE, "utf8")) as PersistedCache;
+    if (parsed.marketAddress.toLowerCase() !== MARKET_ADDR.toLowerCase()) {
+      return { quotes: null, dayKey: today, dailyFilledBatches: 0, totalFilledBatches: 0 };
+    }
+    const walletByAddr = new Map<string, WalletEntry>(
+      [...wallets.buyers, ...wallets.sellers].map((w) => [w.address.toLowerCase(), w]),
+    );
+    const hydrated: PreEncryptedQuote[] = [];
+    for (const q of parsed.quotes ?? []) {
+      const w = walletByAddr.get(q.address.toLowerCase());
+      if (!w) return { quotes: null, dayKey: today, dailyFilledBatches: 0, totalFilledBatches: 0 };
+      hydrated.push({
+        wallet: w,
+        side: q.side,
+        lots: q.lots,
+        limitLevel: q.limitLevel,
+        encryptedQuantity: q.encryptedQuantity,
+        encryptedLimit: q.encryptedLimit,
+        inputProof: q.inputProof,
+      });
+    }
+    const sameDay = parsed.dayKey === today;
+    return {
+      quotes: hydrated.length === 6 ? hydrated : null,
+      dayKey: today,
+      dailyFilledBatches: sameDay ? parsed.dailyFilledBatches : 0,
+      totalFilledBatches: parsed.totalFilledBatches ?? 0,
+    };
+  } catch {
+    return { quotes: null, dayKey: today, dailyFilledBatches: 0, totalFilledBatches: 0 };
+  }
+}
+
 async function getGasPrice(): Promise<bigint> {
   try {
     const p = await publicClient.getGasPrice();
@@ -114,6 +219,69 @@ async function getGasPrice(): Promise<bigint> {
   } catch {
     return MIN_GAS_PRICE;
   }
+}
+
+async function checkWalletReadiness(wallets: DemoWalletSet): Promise<{
+  ok: boolean;
+  minBuyerTbnb: number;
+  minSellerTbnb: number;
+  operatorsOk: boolean;
+  reasons: string[];
+}> {
+  const reasons: string[] = [];
+  const buyerBals = await Promise.all(
+    wallets.buyers.map(async (w) => ({
+      label: w.label,
+      tbnb: Number(formatEther(await publicClient.getBalance({ address: w.address }))),
+      op: await publicClient.readContract({
+        address: CUSDC_ADDR,
+        abi: ERC7984_ABI,
+        functionName: "isOperator",
+        args: [w.address, MARKET_ADDR],
+      }),
+    })),
+  );
+  const sellerBals = await Promise.all(
+    wallets.sellers.map(async (w) => ({
+      label: w.label,
+      tbnb: Number(formatEther(await publicClient.getBalance({ address: w.address }))),
+      op: await publicClient.readContract({
+        address: CWBNB_ADDR,
+        abi: ERC7984_ABI,
+        functionName: "isOperator",
+        args: [w.address, MARKET_ADDR],
+      }),
+    })),
+  );
+
+  let minBuyerTbnb = Infinity;
+  let minSellerTbnb = Infinity;
+  let operatorsOk = true;
+
+  for (const b of buyerBals) {
+    if (b.tbnb < minBuyerTbnb) minBuyerTbnb = b.tbnb;
+    if (b.tbnb < MIN_BUYER_TBNB) reasons.push(`${b.label} low tBNB (${b.tbnb.toFixed(5)} < ${MIN_BUYER_TBNB})`);
+    if (!b.op) {
+      operatorsOk = false;
+      reasons.push(`${b.label} cUSDCMock operator expired/off`);
+    }
+  }
+  for (const s of sellerBals) {
+    if (s.tbnb < minSellerTbnb) minSellerTbnb = s.tbnb;
+    if (s.tbnb < MIN_SELLER_TBNB) reasons.push(`${s.label} low tBNB (${s.tbnb.toFixed(5)} < ${MIN_SELLER_TBNB})`);
+    if (!s.op) {
+      operatorsOk = false;
+      reasons.push(`${s.label} cWBNB operator expired/off`);
+    }
+  }
+
+  return {
+    ok: reasons.length === 0,
+    minBuyerTbnb: Number(minBuyerTbnb.toFixed(6)),
+    minSellerTbnb: Number(minSellerTbnb.toFixed(6)),
+    operatorsOk,
+    reasons,
+  };
 }
 
 async function preEncryptCounterparties(wallets: DemoWalletSet): Promise<PreEncryptedQuote[]> {
@@ -184,20 +352,35 @@ async function main() {
     [...wallets.buyers, ...wallets.sellers].map((w) => w.address.toLowerCase()),
   );
 
-  console.log(`[demo-mm] warming pre-encrypted counterparty pool for market ${MARKET_ADDR}...`);
-  const quotes = await preEncryptCounterparties(wallets);
+  const cached = loadCache(wallets);
+  let quotes: PreEncryptedQuote[];
+  if (cached.quotes) {
+    quotes = cached.quotes;
+    console.log(`[demo-mm] loaded ${quotes.length} cached pre-encrypted quotes from ${CACHE_FILE} (instant start)`);
+  } else {
+    console.log(`[demo-mm] warming pre-encrypted counterparty pool for market ${MARKET_ADDR}...`);
+    quotes = await preEncryptCounterparties(wallets);
+    saveCache(cached.dayKey, cached.dailyFilledBatches, cached.totalFilledBatches, quotes);
+  }
   const buyQuotes = quotes.filter((q) => q.side === "buy");
   const sellQuotes = quotes.filter((q) => q.side === "sell");
 
-  const supportedBatches = new Set<bigint>();
+  // Track which demo addresses already submitted into each batch so partial failures can safely retry missing legs.
+  const sentWalletsByBatch = new Map<bigint, Set<string>>();
+  const completedBatches = new Set<bigint>();
   let lastCheckedOrderId = await publicClient.readContract({
     address: MARKET_ADDR,
     abi: MARKET_ABI,
     functionName: "nOrders",
   });
-  let dayKey = new Date().toISOString().slice(0, 10);
-  let dailyFilledBatches = 0;
-  let totalFilledBatches = 0;
+  let dayKey = cached.dayKey;
+  let dailyFilledBatches = cached.dailyFilledBatches;
+  let totalFilledBatches = cached.totalFilledBatches;
+  let pollCounter = 0;
+  let readiness = await checkWalletReadiness(wallets);
+  if (!readiness.ok) {
+    console.warn("[demo-mm] readiness degraded on startup:", readiness.reasons.join("; "));
+  }
 
   let stopping = false;
   process.on("SIGINT", () => {
@@ -217,7 +400,13 @@ async function main() {
       if (today !== dayKey) {
         dayKey = today;
         dailyFilledBatches = 0;
+        saveCache(dayKey, dailyFilledBatches, totalFilledBatches, quotes);
       }
+
+      if (pollCounter > 0 && pollCounter % 15 === 0) {
+        readiness = await checkWalletReadiness(wallets);
+      }
+      pollCounter += 1;
 
       const totalOrders = await publicClient.readContract({
         address: MARKET_ADDR,
@@ -242,9 +431,14 @@ async function main() {
         lastCheckedOrderId += 1n;
       }
 
+      // Also retry any in-progress batch where a previous leg failed
+      for (const batchId of sentWalletsByBatch.keys()) {
+        if (!completedBatches.has(batchId)) externalBatches.add(batchId);
+      }
+
       for (const batchId of externalBatches) {
-        if (supportedBatches.has(batchId)) continue;
-        if (dailyFilledBatches >= MAX_DAILY_BATCHES) {
+        if (completedBatches.has(batchId)) continue;
+        if (!sentWalletsByBatch.has(batchId) && dailyFilledBatches >= MAX_DAILY_BATCHES) {
           console.warn(`[demo-mm] daily cap (${MAX_DAILY_BATCHES}) reached; skipping batch #${batchId}`);
           continue;
         }
@@ -259,27 +453,32 @@ async function main() {
         const ladderId = info[3] as Hex;
         const secondsLeft = Number(closeAt - blk.timestamp);
         if (state !== 1 || secondsLeft < 6) {
-          console.log(`[demo-mm] batch #${batchId} state=${state} secondsLeft=${secondsLeft}; too late to backfill`);
+          console.log(`[demo-mm] batch #${batchId} state=${state} secondsLeft=${secondsLeft}; closing tracking`);
+          completedBatches.add(batchId);
+          sentWalletsByBatch.delete(batchId);
           continue;
         }
 
+        const alreadySent = sentWalletsByBatch.get(batchId) ?? new Set<string>();
         const neededBuys = Math.max(0, 3 - Number(counts[0]));
         const neededSells = Math.max(0, 3 - Number(counts[1]));
-        const toSend = [...buyQuotes.slice(0, neededBuys), ...sellQuotes.slice(0, neededSells)];
+        const buyCandidates = buyQuotes.filter((q) => !alreadySent.has(q.wallet.address.toLowerCase())).slice(0, neededBuys);
+        const sellCandidates = sellQuotes.filter((q) => !alreadySent.has(q.wallet.address.toLowerCase())).slice(0, neededSells);
+        const toSend = [...buyCandidates, ...sellCandidates];
         if (toSend.length === 0) {
-          supportedBatches.add(batchId);
+          completedBatches.add(batchId);
+          sentWalletsByBatch.delete(batchId);
           continue;
         }
 
-        supportedBatches.add(batchId);
-        dailyFilledBatches += 1;
-        totalFilledBatches += 1;
+        const isNewBatch = !sentWalletsByBatch.has(batchId);
+        sentWalletsByBatch.set(batchId, alreadySent);
         const gasPrice = await getGasPrice();
         console.log(
-          `[demo-mm] backfilling batch #${batchId} (${secondsLeft}s left): +${neededBuys} buys, +${neededSells} sells`,
+          `[demo-mm] backfilling batch #${batchId} (${secondsLeft}s left): +${buyCandidates.length} buys, +${sellCandidates.length} sells`,
         );
 
-        await Promise.all(
+        const settled = await Promise.allSettled(
           toSend.map(async (q) => {
             const wc = createWalletClient({
               account: privateKeyToAccount(q.wallet.privateKey),
@@ -297,15 +496,43 @@ async function main() {
               gasPrice,
             });
             console.log(`[demo-mm] sent ${q.wallet.label} ${fn} batch #${batchId}: ${hash}`);
+            return q.wallet.address.toLowerCase();
           }),
         );
+
+        let allOk = true;
+        for (const res of settled) {
+          if (res.status === "fulfilled") {
+            alreadySent.add(res.value);
+          } else {
+            allOk = false;
+            console.error(
+              `[demo-mm] leg failed in batch #${batchId}:`,
+              res.reason instanceof Error ? res.reason.message : String(res.reason),
+            );
+          }
+        }
+        if (isNewBatch && alreadySent.size > 0) {
+          dailyFilledBatches += 1;
+          totalFilledBatches += 1;
+          saveCache(dayKey, dailyFilledBatches, totalFilledBatches, quotes);
+        }
+        if (allOk) {
+          completedBatches.add(batchId);
+          sentWalletsByBatch.delete(batchId);
+        }
+        readiness = await checkWalletReadiness(wallets);
       }
 
-      writeHealth(true, {
+      writeHealth(readiness.ok, {
         last_checked_order: Number(lastCheckedOrderId),
         daily_filled_batches: dailyFilledBatches,
         total_filled_batches: totalFilledBatches,
         pre_encrypted_quotes: quotes.length,
+        min_buyer_tbnb: readiness.minBuyerTbnb,
+        min_seller_tbnb: readiness.minSellerTbnb,
+        operators_ok: readiness.operatorsOk,
+        ...(readiness.reasons.length > 0 ? { degraded_reasons: readiness.reasons } : {}),
       });
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
