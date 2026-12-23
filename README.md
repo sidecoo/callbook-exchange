@@ -2,8 +2,10 @@
 
 **Unaudited testnet software — BNB Chain Privacy Hackathon (Zama Track / Zama Developer Program Season 6).**
 
-- **Live Web Terminal**: [https://callbook.sidecoo.com](https://callbook.sidecoo.com) (zero-wallet **Live Chain-97 Proofs** tab + full browser `@zama-fhe/sdk` v3.9.2 trading & `userDecrypt`)
+- **Live Web Terminal**: [https://callbook.sidecoo.com](https://callbook.sidecoo.com) (zero-wallet **Live Chain-97 Proofs** + **Live On-Chain Forensic Diff** + background-preloaded `@zama-fhe/sdk` v3.9.2 trading, `userDecrypt` & revocable `IACL` delegation)
+- **Team Identity**: [`sidecoo`](https://sidecoo.com) — Binance Wallet Official Agent ID **#8** · Pioneer **#3** (`sidecoo.ai`)
 - **Agent / Auditor Skill Docs**: [`/skill.md`](https://callbook.sidecoo.com/skill.md) · [`/llms.txt`](https://callbook.sidecoo.com/llms.txt)
+- **Zama Stack & Institutional Compliance Pack**: [`docs/ZAMA_INTEGRATION.md`](docs/ZAMA_INTEGRATION.md) · [`goldsky/pipeline.yaml`](goldsky/pipeline.yaml) · [`.github/workflows/ci.yml`](.github/workflows/ci.yml)
 - **Demo Video**: [https://youtu.be/FtN7VjKx--c](https://youtu.be/FtN7VjKx--c) (1:22)
 - **GitHub Repository**: [https://github.com/sidecoo/callbook-exchange](https://github.com/sidecoo/callbook-exchange)
 - **License**: [MIT License](LICENSE)
@@ -16,17 +18,17 @@ Callbook Exchange is a continuous, admin-free, two-sided confidential batch exch
 
 ## Live BSC Testnet (Chain 97) Verification Receipts
 
-All 5 scenarios below executed live against our immutable, Sourcify-verified `TwoSidedMarket` (`0xD0D4DEa970Ff4a908A964d094aCf84D79840301E`), official `cUSDCMock` (`0xbD87...9e78`), Zama Relayer v2 (`https://relayer.testnet.zama.org/v2/public-decrypt`), and live `BNB_KMS_VERIFIER` (`0x1F7C...cdcB`, threshold `7`, `FHE.checkSignatures()`). Full machine-readable transcripts: [`docs/live-proofs-chain97.json`](docs/live-proofs-chain97.json) and [`docs/live-demo-mm-proof-chain97.json`](docs/live-demo-mm-proof-chain97.json).
+All 7 live scenarios below executed against our immutable, Sourcify-verified `TwoSidedMarket` (`0xD0D4DEa970Ff4a908A964d094aCf84D79840301E`), official `cUSDCMock` (`0xbD87...9e78`, verified `true` on `ConfidentialTokenWrappersRegistry`), Zama Relayer v2 (`https://relayer.testnet.zama.org/v2/public-decrypt`), `BNB_ACL_HOST` (`0x9Adac873...ac36`), and live `BNB_KMS_VERIFIER` (`0x1F7C...cdcB`, threshold `7`, `FHE.checkSignatures()`). Full machine-readable transcripts: [`docs/live-proofs-chain97.json`](docs/live-proofs-chain97.json), [`docs/live-demo-mm-proof-chain97.json`](docs/live-demo-mm-proof-chain97.json), and [`docs/live-v3-proofs-chain97.json`](docs/live-v3-proofs-chain97.json).
 
-> **Honest Order Attribution (Chain 97, `nOrders = 23` as of 2026-12-19)**: `22` orders were submitted by 6 explicitly disclosed, side-separated testnet demo wallets (3 buyers, 3 sellers; including 2 pre-run orders in Batch `#2` and 5 event-triggered demo MM backfill orders in Batch `#9`). `1` order (`#17`, Batch `#9`) was submitted by a fresh test wallet we operate (`0x120F...0443`), strictly outside the 6 disclosed demo-MM wallets, to verify single-order live settlement. Note: `latestSettled` is the **price-anchor batch** (updated only when matched volume `>= minAnchorVolume = 10,000` lots to resist dust ladder drift); settled verification batches (`#3`, `#5`, `#9`) have `info(batch).state == 5 (SETTLED)` and non-zero `result(batch)`.
+> **Honest Order Attribution (Chain 97, `nOrders = 41` as of 2026-12-23)**: `40` orders were submitted by 6 explicitly disclosed, side-separated testnet demo wallets (3 buyers, 3 sellers; including 2 pre-run orders in Batch `#2`, 15 orders in Scenarios A–C, 5 event-triggered demo MM backfill orders in Batch `#9`, and 18 multi-tick scalability stress-test orders in Batch `#11`). `1` order (`#17`, Batch `#9`) was submitted by a fresh test wallet we operate (`0x120F...0443`), strictly outside the 6 disclosed demo-MM wallets, to verify single-order live settlement. Note: `latestSettled` is the **price-anchor batch** (updated only when matched volume `>= minAnchorVolume = 10,000` lots to resist dust ladder drift); settled verification batches (`#3`, `#5`, `#9`, `#11`) have `info(batch).state == 5 (SETTLED)` and non-zero `result(batch)`.
 
 ### Judge 5-Minute Quickstart (Zero Wallet or MetaMask)
 
-1. **Zero-Wallet Verification (~30s)**: Open [callbook.sidecoo.com](https://callbook.sidecoo.com) (lands on **Live Chain-97 Proofs**). Click **Re-Verify Live KMS Public Decryption** on Batch `#3`, `#5`, or `#9` to call Zama Relayer v2 live in your browser and confirm **`EXACT 6/6 MATCH`**, then click **Query Live `BNB_ACL_HOST`** (or enter any address) to verify on-chain selective disclosure.
-2. **Live MetaMask End-to-End Trade (~3 min)**:
+1. **Zero-Wallet Verification (~30s)**: Open [callbook.sidecoo.com](https://callbook.sidecoo.com) (lands on **Live Chain-97 Proofs** while preloading `/encrypt.worker.js` and Zama FHE keys silently in the background). Click **Re-Verify Live KMS Public Decryption** on Batch `#3`, `#5`, `#9`, or `#11` to confirm **`EXACT 6/6 MATCH`**, click **Run Live Forensic Diff** to verify `0`-byte calldata delta across different prices/sizes, click **Query Live `BNB_ACL_HOST`**, and check **Verify Wrappers On-Chain** in *Visibility & Readiness*.
+2. **Live MetaMask End-to-End Trade (~2 min)**:
    - Grab free Chain 97 tBNB (`>= 0.005 tBNB` for buys; `>= 0.02 tBNB` for `depositAndWrap` sells) from [Official BNB Chain Faucet](https://www.bnbchain.org/en/testnet-faucet) or [QuickNode Faucet](https://faucet.quicknode.com/binance-smart-chain/bnb-testnet).
-   - Switch to **Trading Desk** (defaults to live BSC Testnet Chain 97), connect MetaMask/Rabby, click **Mint & Wrap** (waits sequentially for each receipt), click **Approve Operator**, and click **Initialize `@zama-fhe/sdk` (Chain 97)** (`~6s`).
-   - Submit **Buy `>= L16`** (default `L19 = $609`) or **Sell `<= L16`** (default `L15 = $597`) to cross our live disclosed demo MM (`L15–L17`); within 60s + 6 `clearStep`s the 24/7 Oracle keeper settles and claims your order so you can run **Inspect & Decrypt** (0-gas EIP-712 `userDecrypt`) to see your fill and price improvement.
+   - Switch to **Trading Desk** (FHE Worker already preloaded in background), connect MetaMask/Rabby, click **1-Click Prepare Trading Desk** (automatically loads market, approves missing ERC-7984 operators, mints/wraps quote tokens, and binds the preloaded FHE worker).
+   - Submit **Buy `>= L16`** (default `L19 = $609`) or **Sell `<= L16`** (default `L15 = $597`) to cross our live disclosed demo MM (`L15–L17`); within 60s + 6 `clearStep`s the 24/7 Oracle keeper settles and claims your order so you can run **Inspect & Decrypt** (0-gas EIP-712 `userDecrypt`) or test **Revocable Auditor Delegation** directly against `BNB_ACL_HOST`.
 
 | Live Scenario (Chain 97) | Batch | Outcome | Clearing / Proof Details | Key Live BscScan Tx |
 | --- | :---: | --- | --- | --- |
@@ -35,6 +37,8 @@ All 5 scenarios below executed live against our immutable, Sourcify-verified `Tw
 | **C — Sub-Quorum 0-HCU Fast-Cancel** | `#7` | `REFUNDING` | `2 bids / 1 ask < 3` quorum → single `clearStep()` fast-cancel (`0 HCU`) + 3 full principal refunds (`1` ERC-7984 transfer per refund) | [clearStep](https://testnet.bscscan.com/tx/0x2072bf9c6a954716927cc4c76cd983f480162d04bf80df2cbc4cf09151d8eac7) · [refund #14](https://testnet.bscscan.com/tx/0x301cf4c7a66a45d921f95787c0f284ae219d15b278412a9185c57829f8970d70) |
 | **D — Selective Disclosure (`disclose()` + ACL + `userDecrypt`)** | `#3` (Order `#5`) | `ACL VERIFIED` | `BNB_ACL_HOST.persistAllowed(fillHandle, ...)`: `owner = true`, `auditor = true`, `stranger = false`; owner (`9.3 s`) & auditor (`7.7 s`) decrypted identical 8 handles (**+$9/BNB = +1.47% price improvement**, `900` raw cUSDC saved); stranger rejected by `@zama-fhe/sdk` on-chain ACL pre-check (`NotEntitledError`) | [disclose](https://testnet.bscscan.com/tx/0x460373270cc4c3aa5406fedd6711461ce6798b48ad86b8d3547f2c38e77644dc) |
 | **E — Instant-Counterparty Demo MM + 1 External Order** | `#9` (Order `#17`) | `SETTLED` | Single external BUY (`50 lots @ L19 $609`) triggered event-based backfill (`+2 buys, +3 sells`) inside the 60s window → settled at `k* = 16` (`$600/BNB`, `T = 170`) by `101.9 MB` RSS keeper; external wallet `userDecrypt` recovered `fill = 50`, `payment = 30,000`, `refund = 450` (**+$9/BNB = +1.48%**) | [ext order](https://testnet.bscscan.com/tx/0xd96343399fa7ca21e96d42be3770875b1458e4c8f6c06c446869009cd802a125) · [settle](https://testnet.bscscan.com/tx/0x2fdd7a3cb7c5dfb3f5665c503b10cf1bdc16cd031da04bd39ce2911782db5165) |
+| **F — 18-Order Multi-Tick Multi-Chunk Scalability Stress Test** | `#11` (`#23–#40`) | `SETTLED` | **18 encrypted orders** (9 bids L17–L19, 9 asks L15–L17 across 6 disclosed demo wallets; **identical 484-byte calldata** on every order) → autonomous `90.4 MB` RSS keeper ran **O(1) 6 `clearStep`s** + KMS `settle()` (`k* = 17 $603`, `T = 220`, `A_p = 165`, `A_lvl = 285`) + **7 HCU-safe multi-chunk `claim()` txs** (`[6, 3]` full sells + `[2, 2, 2, 2, 1]` rationed buys) | [settle](https://testnet.bscscan.com/tx/0xc94acaea8e0317dae4758dc8e6741ce1f64d5a54781a7ea979832873e28fad5a) · [claim(6)](https://testnet.bscscan.com/tx/0xb9ac0ab57e68f8c8f3fdf5b9c6595e36f272ae14a28e9e014fb9b0f844c8a289) · [claim(2)](https://testnet.bscscan.com/tx/0x41de568b6a2926281f57949018ba194112fcf49d3ee309318769f496b0ad07ee) |
+| **G — Revocable Time-Bounded `IACL` Delegation Lifecycle** | `BNB_ACL_HOST` | `GRANT + REVOKE` | Direct call to `BNB_ACL_HOST.delegateForUserDecryption(auditor, cUSDCMock, +24h)` verified `isHandleDelegatedForUserDecryption == true` (`expiry = 1798126465`), then `revokeDelegationForUserDecryption()` reset `expiry = 0` and `isHandleDelegated == false` (Goldsky `zama.decrypted_transfers` compatible) | [delegate](https://testnet.bscscan.com/tx/0xe905c6146cbc35e211f260e6daa0c3bb2b4e58bf245b17cfeae8191f4eed7126) · [revoke](https://testnet.bscscan.com/tx/0x552d63194271d8edee97432b727c650612752d8662afb541123885ec7296884d) |
 
 ### Side-by-Side Live Privacy Proof (Order `#5`, Batch `#3`)
 
@@ -73,14 +77,41 @@ Instead of relying on generic MEV slogans, we measured 72 hours of live BSC Main
 | **Instant-Counterparty Demo MM** | `scripts/demo-mm/counterparty-bot.ts`, `deploy/oracle-docker-compose.yml` | Separate testnet-only container (isolated from 128 MB keeper memory) caching pre-encrypted counterparties across 6 side-separated demo wallets with per-wallet fuel & `isOperator` health checks; watches for external orders and backfills inside the 60s window so single external test orders settle cleanly. |
 | **Web Terminal** | `apps/web/` | Static React + Vite + Viem frontend deployed at [callbook.sidecoo.com](https://callbook.sidecoo.com) with zero-wallet **Live Chain-97 Proofs** (live browser KMS public re-verification + `BNB_ACL_HOST` audit), offline 24-batch deterministic replay, live BSC Testnet mode with `@zama-fhe/sdk` v3.9.2 browser encryption & EIP-712 `userDecrypt` (`1-day permitTTL`, IndexedDB 24h key cache, Sepolia RPC failover, EIP-6963 discovery, strict CSP + COOP/COEP headers), Order-Watching Lab, and zero-backend `/skill.md` + `/llms.txt` disclosure workflow. |
 
-### Design Tradeoffs vs. Alternative Confidential Execution Models
+### Institutional Compliance Pack (Security × Privacy × Compliance Together)
 
-| Dimension | Callbook Exchange (Two-Sided FHE Price-Ladder Batch Auction) | Oracle-Fixed Dark Pool (Single External Price) | Off-Chain / TEE Matching Engine |
-| --- | --- | --- | --- |
-| **Price discovery** | Endogenous uniform clearing price `p*` maximizing encrypted volume across 32 ticks (`0.5%/tick`); delivers measurable price improvement when orders cross | Passive execution at an external oracle feed; cannot discover clearing prices on illiquid pairs | Flexible continuous order book, but matching runs off-chain |
-| **Trust & custody** | Zero admin, zero owner, non-upgradeable contracts; 100% on-chain Zama FHE clearing + ERC-7984 settlement + 1-hour permissionless `abort()` | Depends on oracle liveness & manipulation resistance | Trusts enclave hardware / off-chain sequencer operator |
-| **Latency & HCU budget** | 60s batch cadence + 6 bounded `clearStep` calls (`<= 15M HCU`, `<= 4M depth`), verified live on Chain 97 | Faster per-order matching when no price search is needed | Sub-second matching, but not verifiable on-chain FHE |
-| **Rounding & thin books** | Exact zero-dust cumulative-floor rationing (`euint128`) + encrypted `>= 3` funded quorum per side | Simple fill math, but vulnerable to single-order size inference if matched 1-to-1 | Private order book inside enclave, opaque to public auditors |
+- **Dual-Path Zama ACL**:
+  1. **Per-order immutable disclosure** (`TwoSidedMarket.disclose(orderId, viewer)`): isolates a single order's 8 receipt handles to up to 3 viewers (verified in Scenario D).
+  2. **Contract-scoped, time-bounded, revocable delegation** (`BNB_ACL_HOST.delegateForUserDecryption()` / `revokeDelegationForUserDecryption()`): lets institutional desks grant zero-fund compliance keys temporary access revocable on-chain at any instant (verified in Scenario G + interactive UI panel).
+- **Goldsky Institutional Sub-Ledger (`goldsky/pipeline.yaml`)**: Deployment-ready Goldsky Turbo Pipeline (`zama.decrypted_transfers` v1.0.0, `chain_id: 97`, `start_at: 149224316`) streaming decrypted `cUSDCMock` & `cWBNB` settlements into PostgreSQL or HMAC-signed SIEM webhooks (no hosted stream left running on testnet; see [`goldsky/README.md`](goldsky/README.md)).
+- **On-Chain Wrapper Registry Verification**: Queries Zama's `ConfidentialTokenWrappersRegistry` (`0x84c5B9669b1BA109D31096c64AFEF1473Ac4Db43`) live (`cUSDCMock = true`; `cWBNB` honestly labeled as self-deployed unmodified OZ v0.5.3 wrapper pending mainnet registration).
+- **Full Zama Integration Map**: See [`docs/ZAMA_INTEGRATION.md`](docs/ZAMA_INTEGRATION.md).
+
+### BNB Chain Privacy Whitepaper — 5 Exposure Surfaces Alignment
+
+| Exposure Surface ("Public Settlement, Private Books") | Callbook Exchange Control | Honest Boundary |
+| --- | --- | --- |
+| **1. Identity** | Permissionless wallet entry (no on-chain KYC); optional Binance Wallet `.ai` Agent ID tagging (`sidecoo.ai` #8 / Pioneer #3) stays strictly client-local | `msg.sender` addresses and RPC IP metadata remain visible on L1 |
+| **2. Balances** | Resting `cUSDCMock` / `cWBNB` balances remain ERC-7984 `euint64` ciphertexts; fixed 2 encrypted transfers per settled order | Initial `wrap()` and final `finalizeUnwrap()` ERC-20 amounts are public |
+| **3. Selective Disclosure** | Dual-path `disclose()` (single-order immutable) + `IACL.delegateForUserDecryption()` (time-bounded, revocable, Goldsky-ready) | `IACL` delegation spans all handles on that token contract until expiry/revocation |
+| **4. Transaction Graph** | Identical **484-byte** calldata across arbitrary quantities & limit ticks (Live Forensic Diff), O(1) 6-step clearing regardless of order count | Side (`submitBuy`/`submitSell`) and per-side order counts are public |
+| **5. Intent & Execution** | All `(q, L)` inputs and all 32 per-level demand/supply buckets (`DL_k`, `SL_k`) remain permanently encrypted contract-only ciphertexts | Fixed 6-field aggregate clearing tuple decrypts after phase 4 via KMS threshold proof |
+
+### Academic Foundations & Peer Architecture Comparison
+
+| Execution Architecture | Price Discovery | Orderbook Confidentiality | Trust & Liveness | Academic / Security Basis |
+| --- | --- | --- | --- | --- |
+| **Callbook Exchange** *(Two-Sided FHE Price-Ladder Batch Auction)* | Endogenous uniform clearing price `p*` maximizing encrypted volume across 32 ticks (`0.5%/tick`) with measurable price improvement | All 32 per-level buckets (`DL_k`, `SL_k`) remain contract-only ciphertexts permanently; only 6 aggregate fields decrypt | Zero admin, zero owner, non-upgradeable, zero oracle; 0-HCU sub-quorum fast-cancel + 1h permissionless `abort()` | Implements Budish-Cramton-Shim (*QJE* 2015) FBA with FHE shielding against ACM EC '25 plaintext batch MEV |
+| **Plaintext Batch Auctions** *(unencrypted batch / CoW)* | Endogenous uniform price, but all order sizes & limits are visible before clearing | None during submission window; block builders observe demand curve before inclusion | No FHE overhead, but vulnerable to builder selective inclusion/exclusion | **Zhang et al. (ACM EC '25 Best DeFi Paper Award)** proves plaintext batch auctions still admit polynomial-time builder MEV |
+| **Per-Tick Publicly Decrypted Batch Auctions** *(e.g. `BlindCross`)* | Uniform clearing computed in plaintext after decrypting every tick bucket's aggregate buy/sell volume | **Cryptographic downgrade**: decrypting every tick bucket exposes exact price & size of any single-order (sparse) tick | Leaks full orderbook histogram every batch | Violates **Arote, Saiz & Kiffer (`arXiv:2610.12535`)** Matching-phase confidentiality |
+| **Oracle-Fixed Dark Pools** *(e.g. `OblivionPool`)* | **None** — execution price is locked to an external oracle feed (e.g. Chainlink); cannot discover endogenous prices | Can hide side via pre-funded vaults, but relies on external oracle liveness, admin/owner role, and single LP treasury | External oracle & owner trust assumptions | Contrasts with endogenous FBA price discovery (Budish et al. *QJE* 2015; Canidio & Fritsch `arXiv:2307.02074`) |
+| **Off-Chain MPC Dark Pools** *(e.g. Renegade)* | Continuous midpoint matching via 2-party MPC off-chain | MPC-with-abort enables probing attacks; Base mainnet empirical study found **88% of flow routed through plaintext relayers** | Relayer centralization + zero-balance griefing stalls | **Arote, Saiz, Saguillo & Kiffer (`arXiv:2609.27100`)** — Callbook eliminates MPC-with-abort, plaintext relayers, and zero-balance griefing (`r.q = 0`) |
+
+**Peer-Reviewed Citations**:
+- Budish, E., Cramton, P., & Shim, J. (2015). *"The High-Frequency Trading Arms Race: Frequent Batch Auctions as a Market Design Response"*, **Quarterly Journal of Economics (QJE)**, 130(4), 1547–1621.
+- Zhang, M., Li, Y., Sun, X., Chen, E., & Chen, X. (2025). *"Maximal Extractable Value in Batch Auctions"*, **ACM EC '25 (Best DeFi Paper Award — Theory Track)**.
+- Arote, P., Saiz, A., Saguillo, O., & Kiffer, L. (2026). *"Cryptographic Security Is Not Enough: Privacy Gaps in the Renegade Decentralized Dark Pool"*, **`arXiv:2609.27100`**.
+- Arote, P., Saiz, A., & Kiffer, L. (2026). *"SoK: Privacy-Preserving Order Matching"*, **`arXiv:2610.12535`**.
+- Polychroniadou, A., Chan, T.-H. H., & Agrawal, A. (2025). *"Indifferential Privacy: A New Paradigm and Its Applications to Optimal Matching in Dark Pool Auctions"*, **`arXiv:2502.13415`** *(Callbook empirically answers FHE compute-bottleneck concerns by proving `<= 14.71M HCU / <= 3.68M depth` live on Chain 97)*.
 
 ### Key Protocol Parameters (Enforced On-Chain)
 
@@ -120,6 +151,7 @@ Deployed via `contracts/script/DeployExchange.s.sol` from `0xDb3908dc34a69223000
 | Zama `BNB_FHEVM_EXECUTOR` | `0x24f6bBCd97E2FE90E43cb9C32B89A9828d8Ece08` | [BscScan Testnet](https://testnet.bscscan.com/address/0x24f6bBCd97E2FE90E43cb9C32B89A9828d8Ece08) | Live |
 | Zama `BNB_KMS_VERIFIER` | `0x1F7CAD0c05fDED5F988683AdfDB4F242b310cdcB` | [BscScan Testnet](https://testnet.bscscan.com/address/0x1F7CAD0c05fDED5F988683AdfDB4F242b310cdcB) | Live |
 | Zama `BNB_HCU_LIMIT` | `0x7bDfa66E82659de3e47C6bc69E97B82f7142441E` | [BscScan Testnet](https://testnet.bscscan.com/address/0x7bDfa66E82659de3e47C6bc69E97B82f7142441E) | Live (20M HCU / 5M depth verified) |
+| Zama `ConfidentialTokenWrappersRegistry` | `0x84c5B9669b1BA109D31096c64AFEF1473Ac4Db43` | [BscScan Testnet](https://testnet.bscscan.com/address/0x84c5B9669b1BA109D31096c64AFEF1473Ac4Db43) | Live (`cUSDCMock = true`; `cWBNB = false` self-deployed OZ v0.5.3) |
 
 ### BSC Mainnet (Chain ID: 56)
 
@@ -183,14 +215,15 @@ forge script script/DeployExchange.s.sol:DeployExchange --rpc-url "$BNB_SMART_CH
 
 *(Read-only fork dry-run; never broadcasts without `--broadcast` and a funded key.)*
 
-### 4. Static Analysis (Slither)
+### 4. Static Analysis (`Slither` + `fhevm-lint`) & CI
 
 ```sh
 cd contracts
-slither . --filter-paths "node_modules|test/|script/" --exclude-dependencies --checklist
+npm run lint:fhevm                                                                          # 12-rule fhEVM static security check (0 errors)
+slither . --filter-paths "node_modules|test/|script/" --exclude-dependencies --checklist    # Slither 0.11.6 (0 Critical, 0 High)
 ```
 
-See [`docs/STATIC-ANALYSIS.md`](docs/STATIC-ANALYSIS.md) (0 Critical, 0 High; all 54 Medium, 12 Low, 2 Informational triaged).
+Automated CI runs Foundry + `fhevm-lint` + Keeper + Web Vitest/build on every push in [`.github/workflows/ci.yml`](.github/workflows/ci.yml). See [`docs/STATIC-ANALYSIS.md`](docs/STATIC-ANALYSIS.md) (Slither 0.11.6: 0 Critical, 0 High; `fhevm-lint.mjs`: 0 errors; upstream `fhevm-lint v1.0.0` 3 benign false positives fully documented).
 
 ### 5. Autonomous Keeper Service (`keeper/`)
 
@@ -210,7 +243,7 @@ Live keeper environment variables (values not committed): `CHAIN_ID`, `RPC_URL`,
 cd apps/web
 npm install
 npm run typecheck
-npm test                           # 20 Vitest suites (conservation, HCU, ABI parity, Chain-97 proofs & tuple decoder, CSP/COOP/COEP, visibility.json <-> THREAT-MODEL.md parity)
+npm test                           # 23 Vitest suites (conservation, HCU, ABI parity, Chain-97 proofs & Batch #11 18-order / IACL / WrapperRegistry / Goldsky / 5 Exposure Surfaces / CSP / visibility.json parity)
 npm run build                      # Produces dist/ + copies @zama-fhe/sdk encrypt.worker.js (all files strictly < 25 MiB)
 python scripts/e2e_csp_verify.py   # Real headless Chromium E2E under exact public/_headers CSP + COOP/COEP (live S3 key fetch, TFHE encrypt, live KMS re-verify, 0 CSP errors)
 npm run dev                        # Local dev server with COOP: same-origin + COEP: credentialless + strict CSP headers
@@ -229,6 +262,9 @@ npm run dev                        # Local dev server with COOP: same-origin + C
 All measured outputs are indexed in [`evidence.json`](evidence.json):
 - [`docs/live-proofs-chain97.json`](docs/live-proofs-chain97.json) — Live Chain 97 Scenarios A–D (Relayer v2 KMS settlements `#3` & `#5`, 0-HCU fast-cancel `#7`, `disclose()` + `BNB_ACL_HOST` + live EIP-712 `userDecrypt` on Order `#5`)
 - [`docs/live-demo-mm-proof-chain97.json`](docs/live-demo-mm-proof-chain97.json) — Live Chain 97 Batch `#9` single external order (`#17`) settled via event-triggered Demo MM + `101.9 MB` RSS keeper + external EIP-712 `userDecrypt`
+- [`docs/live-v3-proofs-chain97.json`](docs/live-v3-proofs-chain97.json) — Live Chain 97 Scenario F (Batch `#11` 18-order multi-tick multi-chunk stress test settled autonomously at `90.4 MB` RSS in O(1) 6 `clearStep`s + 7 HCU-safe claim chunks) & Scenario G (revocable `BNB_ACL_HOST` delegation + revocation lifecycle)
+- [`docs/ZAMA_INTEGRATION.md`](docs/ZAMA_INTEGRATION.md) — Single-page Zama Protocol full-stack integration map
+- [`goldsky/pipeline.yaml`](goldsky/pipeline.yaml) & [`goldsky/README.md`](goldsky/README.md) — Deployment-ready Goldsky Turbo Pipeline (`zama.decrypted_transfers` v1.0.0, `chain_id: 97`)
 - [`docs/CONTINUOUS-20-BATCHES.md`](docs/CONTINUOUS-20-BATCHES.md) — 24 consecutive two-sided FHE batches (19 settled + 5 cancelled, 53,895 lots & 35,830,347 raw quote conserved with 0 dust)
 - [`docs/HCU.md`](docs/HCU.md) — Full HCU / depth / gas table verifying every production call stays `<= 15M HCU` and `<= 4M depth` (including 0-HCU sub-quorum fast-cancel)
 - [`docs/STATIC-ANALYSIS.md`](docs/STATIC-ANALYSIS.md) — Slither 0.11.6 report (0 Critical / 0 High)
@@ -236,7 +272,7 @@ All measured outputs are indexed in [`evidence.json`](evidence.json):
 - [`docs/MAINNET-READINESS.md`](docs/MAINNET-READINESS.md) — Verified vs. BSC Mainnet prerequisites
 - [`contracts/script/mutation.log`](contracts/script/mutation.log) — 5/5 substantive mutants killed
 - [`keeper/test/keeper.test.ts`](keeper/test/keeper.test.ts) — 7/7 keeper tests + simulation dry-run (`100.6 MB` sim / `101.9 MB` live RSS `< 128 MB`)
-- [`apps/web/src/test/callbook.test.tsx`](apps/web/src/test/callbook.test.tsx) — 20/20 web terminal tests + TypeScript typecheck + production Vite build
+- [`apps/web/src/test/callbook.test.tsx`](apps/web/src/test/callbook.test.tsx) — 23/23 web terminal tests + TypeScript typecheck + production Vite build + real headless Chromium CSP E2E (`0.0s` ready after background worker preload, `0` CSP / console errors)
 
 ---
 

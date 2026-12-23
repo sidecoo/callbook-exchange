@@ -41,6 +41,8 @@ export function App() {
   const [fheSession, setFheSession] = useState<BrowserFheSession | null>(null);
   const [liveFheSdkStatus, setLiveFheSdkStatus] = useState<LiveFheSdkStatus>("unloaded");
   const [liveFheSdkError, setLiveFheSdkError] = useState<string | null>(null);
+  const [fhePreloaded, setFhePreloaded] = useState<boolean>(false);
+  const fheInitPromiseRef = useRef<Promise<void> | null>(null);
   const tabRefs = useRef<Record<TabId, HTMLButtonElement | null>>({
     desk: null,
     liveproofs: null,
@@ -53,6 +55,62 @@ export function App() {
 
   useEffect(() => {
     initEip6963Discovery();
+  }, []);
+
+  // Background preload of @zama-fhe/sdk Web Worker & FHE key material on page idle
+  // (eliminates the ~6s cold wait when judges switch to Trading Desk; skipped in unit test/jsdom env).
+  useEffect(() => {
+    const isTestEnv =
+      typeof navigator !== "undefined" && /jsdom/i.test(navigator.userAgent);
+    if (isTestEnv || fheInitPromiseRef.current || fheSession) return;
+
+    let cancelled = false;
+    const startWarmup = () => {
+      if (cancelled || fheInitPromiseRef.current) return;
+      setLiveFheSdkStatus("loading");
+      const p = initializeBrowserZamaSdk({ walletAddress: null })
+        .then((session) => {
+          if (cancelled) {
+            session.dispose();
+            return;
+          }
+          setFheSession((prev) => {
+            prev?.dispose();
+            return session;
+          });
+          setFhePreloaded(true);
+          setLiveFheSdkStatus("ready");
+        })
+        .catch(() => {
+          if (!cancelled) {
+            // Leave cleanly unloaded so manual Initialize button stays available without alarming error banner.
+            setLiveFheSdkStatus("unloaded");
+          }
+        })
+        .finally(() => {
+          if (fheInitPromiseRef.current === p) {
+            fheInitPromiseRef.current = null;
+          }
+        });
+      fheInitPromiseRef.current = p;
+    };
+
+    const w = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    if (typeof w.requestIdleCallback === "function") {
+      const idleId = w.requestIdleCallback(startWarmup, { timeout: 1200 });
+      return () => {
+        cancelled = true;
+        w.cancelIdleCallback?.(idleId);
+      };
+    }
+    const timer = window.setTimeout(startWarmup, 400);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
   }, []);
 
   useEffect(() => {
@@ -94,25 +152,47 @@ export function App() {
     });
   }, [wallet?.address, wallet?.chainId]);
 
-  const handleInitFheSdk = async (relayerUrl?: string) => {
+  const handleInitFheSdk = async (relayerUrl?: string, explicitWallet?: WalletSession | null) => {
+    // If background preload is currently running, wait for it to finish cleanly before binding the signer session.
+    if (fheInitPromiseRef.current) {
+      await fheInitPromiseRef.current.catch(() => undefined);
+    }
     setLiveFheSdkError(null);
     setLiveFheSdkStatus("loading");
+    const activeWallet = explicitWallet !== undefined ? explicitWallet : wallet;
+    const initRun = (async () => {
+      try {
+        const session = await initializeBrowserZamaSdk({
+          relayerUrl,
+          walletAddress: activeWallet?.isTestnet97 ? activeWallet.address : null,
+        });
+        setFheSession((prev) => {
+          prev?.dispose();
+          return session;
+        });
+        setFhePreloaded(false);
+        setLiveFheSdkStatus("ready");
+      } catch (err) {
+        setFheSession((prev) => {
+          prev?.dispose();
+          return null;
+        });
+        setLiveFheSdkStatus("error");
+        setLiveFheSdkError(
+          err instanceof Error
+            ? err.message
+            : "Failed to initialize @zama-fhe/sdk browser runtime for BSC Testnet (chain 97)."
+        );
+        throw err;
+      }
+    })();
+    fheInitPromiseRef.current = initRun;
     try {
-      fheSession?.dispose();
-      const session = await initializeBrowserZamaSdk({
-        relayerUrl,
-        walletAddress: wallet?.isTestnet97 ? wallet.address : null,
-      });
-      setFheSession(session);
-      setLiveFheSdkStatus("ready");
-    } catch (err) {
-      setFheSession(null);
-      setLiveFheSdkStatus("error");
-      setLiveFheSdkError(
-        err instanceof Error
-          ? err.message
-          : "Failed to initialize @zama-fhe/sdk browser runtime for BSC Testnet (chain 97)."
-      );
+      await initRun;
+    } finally {
+      if (fheInitPromiseRef.current === initRun) {
+        fheInitPromiseRef.current = null;
+      }
     }
   };
 
@@ -177,6 +257,7 @@ export function App() {
         wasmStatus={wasmStatus}
         liveFheSdkStatus={liveFheSdkStatus}
         liveFheInitMs={fheSession?.initMs ?? null}
+        fhePreloaded={fhePreloaded}
         wallet={wallet}
         walletError={walletError}
         onConnectWallet={handleConnectWallet}
@@ -246,7 +327,13 @@ export function App() {
         </div>
 
         <div role="tabpanel" aria-labelledby="tab-visibility" hidden={activeTab !== "visibility"}>
-          {activeTab === "visibility" && <VisibilityReadiness />}
+          {activeTab === "visibility" && (
+            <VisibilityReadiness
+              wallet={wallet}
+              onConnectWallet={handleConnectWallet}
+              onSwitchTestnet={handleSwitchTestnet}
+            />
+          )}
         </div>
       </main>
 

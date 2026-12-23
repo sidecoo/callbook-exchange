@@ -19,6 +19,7 @@ import {
   PROTOCOL_CONSTANTS,
   TWO_SIDED_MARKET_ABI,
   USDC_MOCK_ABI,
+  WRAPPER_REGISTRY_ABI,
   type BatchStateName,
 } from "../contracts/abi";
 
@@ -570,6 +571,145 @@ export async function readAclPersistAllowed(
     functionName: "persistAllowed",
     args: [handle, account],
   });
+}
+
+/**
+ * Encodes Zama official IACL.delegateForUserDecryption(delegate, contractAddress, expirationDate)
+ * directly against BNB_ACL_HOST (time-bounded, revocable institutional compliance delegation).
+ */
+export function buildDelegateDecryptionTx(
+  delegate: Address,
+  contractAddress: Address,
+  expirationTimestampSec: bigint
+) {
+  return {
+    to: CHAIN_97_ADDRESSES.BNB_ACL_HOST as Address,
+    data: encodeFunctionData({
+      abi: ACL_HOST_ABI,
+      functionName: "delegateForUserDecryption",
+      args: [delegate, contractAddress, expirationTimestampSec],
+    }),
+  };
+}
+
+/**
+ * Encodes Zama official IACL.revokeDelegationForUserDecryption(delegate, contractAddress)
+ * directly against BNB_ACL_HOST.
+ */
+export function buildRevokeDelegationTx(delegate: Address, contractAddress: Address) {
+  return {
+    to: CHAIN_97_ADDRESSES.BNB_ACL_HOST as Address,
+    data: encodeFunctionData({
+      abi: ACL_HOST_ABI,
+      functionName: "revokeDelegationForUserDecryption",
+      args: [delegate, contractAddress],
+    }),
+  };
+}
+
+export async function readDelegationExpiration(
+  delegator: Address,
+  delegate: Address,
+  contractAddress: Address,
+  rpcUrl?: string
+): Promise<number> {
+  const client = getPublicTestnetClient(rpcUrl);
+  const exp = await client.readContract({
+    address: CHAIN_97_ADDRESSES.BNB_ACL_HOST as Address,
+    abi: ACL_HOST_ABI,
+    functionName: "getUserDecryptionDelegationExpirationDate",
+    args: [delegator, delegate, contractAddress],
+  });
+  return Number(exp);
+}
+
+export interface WrapperRegistryVerification {
+  registryAddress: Address;
+  cUsdcValid: boolean;
+  cWbnbValid: boolean;
+}
+
+export async function readWrapperRegistryStatus(
+  cwBnbAddress: Address = CHAIN_97_ADDRESSES.ConfidentialWBNB as Address,
+  rpcUrl?: string
+): Promise<WrapperRegistryVerification> {
+  const client = getPublicTestnetClient(rpcUrl);
+  const registryAddress = CHAIN_97_ADDRESSES.ConfidentialTokenWrappersRegistry as Address;
+  const [cUsdcValid, cWbnbValid] = await Promise.all([
+    client.readContract({
+      address: registryAddress,
+      abi: WRAPPER_REGISTRY_ABI,
+      functionName: "isConfidentialTokenValid",
+      args: [CHAIN_97_ADDRESSES.cUSDCMock as Address],
+    }),
+    client.readContract({
+      address: registryAddress,
+      abi: WRAPPER_REGISTRY_ABI,
+      functionName: "isConfidentialTokenValid",
+      args: [cwBnbAddress],
+    }),
+  ]);
+  return { registryAddress, cUsdcValid, cWbnbValid };
+}
+
+export interface ForensicTxSnapshot {
+  txHash: Hex;
+  blockNumber: number;
+  selector: string;
+  calldataBytes: number;
+  gasUsed: number;
+  from: Address;
+}
+
+export interface ForensicTxDiffResult {
+  txA: ForensicTxSnapshot;
+  txB: ForensicTxSnapshot;
+  sameSelector: boolean;
+  calldataByteDelta: number;
+  gasUsedDelta: number;
+  gasUsedDeltaPct: number;
+}
+
+export async function readForensicTxDiff(
+  txHashA: Hex,
+  txHashB: Hex,
+  rpcUrl?: string
+): Promise<ForensicTxDiffResult> {
+  const client = getPublicTestnetClient(rpcUrl);
+  const [tA, rA, tB, rB] = await Promise.all([
+    client.getTransaction({ hash: txHashA }),
+    client.getTransactionReceipt({ hash: txHashA }),
+    client.getTransaction({ hash: txHashB }),
+    client.getTransactionReceipt({ hash: txHashB }),
+  ]);
+
+  const snapA: ForensicTxSnapshot = {
+    txHash: txHashA,
+    blockNumber: Number(rA.blockNumber),
+    selector: tA.input.slice(0, 10),
+    calldataBytes: Math.max(0, (tA.input.length - 2) / 2),
+    gasUsed: Number(rA.gasUsed),
+    from: tA.from,
+  };
+  const snapB: ForensicTxSnapshot = {
+    txHash: txHashB,
+    blockNumber: Number(rB.blockNumber),
+    selector: tB.input.slice(0, 10),
+    calldataBytes: Math.max(0, (tB.input.length - 2) / 2),
+    gasUsed: Number(rB.gasUsed),
+    from: tB.from,
+  };
+
+  const gasUsedDelta = Math.abs(snapA.gasUsed - snapB.gasUsed);
+  const avgGas = Math.max(1, (snapA.gasUsed + snapB.gasUsed) / 2);
+  return {
+    txA: snapA,
+    txB: snapB,
+    sameSelector: snapA.selector === snapB.selector,
+    calldataByteDelta: Math.abs(snapA.calldataBytes - snapB.calldataBytes),
+    gasUsedDelta,
+    gasUsedDeltaPct: Number(((gasUsedDelta / avgGas) * 100).toFixed(4)),
+  };
 }
 
 /**

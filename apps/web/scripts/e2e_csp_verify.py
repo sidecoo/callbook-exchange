@@ -162,16 +162,30 @@ def main() -> int:
             page.get_by_text("Stranger (0x10C2").wait_for(timeout=20_000)
             print("[e2e] Live BNB_ACL_HOST query passed")
 
-            # 3. Switch to Trading Desk (already Chain 97 mode) -> connect wallet -> load state -> Initialize SDK -> Encrypt order
+            # 2b. Verify Live On-Chain Forensic Diff (0 bytes calldata delta across different size/price orders)
+            page.get_by_role("button", name="Run Live Forensic Diff (Zero Wallet)").click()
+            page.get_by_text("0 bytes delta (IDENTICAL)").wait_for(timeout=25_000)
+            print("[e2e] Live On-Chain Forensic Diff confirmed 0-byte calldata delta")
+
+            # 2c. Verify Visibility & Readiness -> ConfidentialTokenWrappersRegistry live check
+            page.get_by_role("tab", name="Visibility & Readiness").click()
+            page.get_by_role("button", name="Verify Wrappers On-Chain (Zero Wallet)").click()
+            page.get_by_text("REGISTRY VERIFIED (LIVE TRUE)").wait_for(timeout=25_000)
+            print("[e2e] Live ConfidentialTokenWrappersRegistry check passed")
+
+            # 3. Switch to Trading Desk (already Chain 97 mode) -> connect wallet -> load state -> verify preloaded/init SDK -> Encrypt order
             page.get_by_role("tab", name="Trading Desk").click()
             page.get_by_role("button", name="Connect Wallet").click()
             page.get_by_role("button", name="Read Chain 97 State").click()
             page.get_by_text("Loaded live chain 97 Batch").wait_for(timeout=20_000)
 
             t_init = time.time()
-            page.get_by_role("button", name="Initialize @zama-fhe/sdk (Chain 97)").click()
+            # Background preload may already be ready or warming; wait for Ready on Chain 97 or trigger manual init if still unloaded
+            init_btn = page.get_by_role("button", name="Initialize @zama-fhe/sdk (Chain 97)")
+            if init_btn.count() > 0 and init_btn.is_visible() and init_btn.is_enabled():
+                init_btn.click()
             page.get_by_text("Ready on Chain 97").wait_for(timeout=45_000)
-            print(f"[e2e] Browser @zama-fhe/sdk initialized under strict CSP in {time.time() - t_init:.1f}s")
+            print(f"[e2e] Browser @zama-fhe/sdk ready under strict CSP in {time.time() - t_init:.1f}s")
 
             t_enc = time.time()
             page.locator("form.order-form button[type='submit']").click()

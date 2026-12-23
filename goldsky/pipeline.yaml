@@ -1,0 +1,91 @@
+# Callbook Exchange v3 — Goldsky Turbo Pipeline for Institutional Reconciliation
+# Docs: https://docs.goldsky.com/turbo-pipelines/sources/zama-decrypted-transfers
+# Active TwoSidedMarket (Chain 97): 0xD0D4DEa970Ff4a908A964d094aCf84D79840301E (deployed at block 149,224,316)
+#
+# Deployment-ready configuration package (no hosted Goldsky stream is kept running on testnet).
+#
+# Institutional Setup Checklist:
+#   1. Generate a dedicated zero-fund compliance delegate key (holds NO BNB/tokens;
+#      only signs EIP-712 user-decryption requests inside Goldsky Turbo).
+#   2. Register the delegate key in Goldsky Turbo Secrets (never commit raw private keys):
+#        goldsky secret create --name CALLBOOK_DELEGATE_PRIVATE_KEY \
+#          --value '{"type":"turbo","value":"0x<ZERO_FUND_DELEGATE_PRIVATE_KEY>"}'
+#   3. Authorize that delegate address on BSC Testnet BNB_ACL_HOST
+#      (0x9Adac873Ae2f737AF011f0778305Cff0B220ac36) with a bounded expiration timestamp:
+#        IACL.delegateForUserDecryption(delegateAddress, tokenContract, expirationTimestamp)
+#      Revoke at any time with:
+#        IACL.revokeDelegationForUserDecryption(delegateAddress, tokenContract)
+#      (Or use the built-in Revocable Auditor Delegation panel in https://callbook.sidecoo.com)
+#   4. Note: BSC Testnet (chain_id: 97) does NOT require a Zama relayer API key.
+#      On BSC Mainnet (chain_id: 56, after Zama mainnet activation), add:
+#        relayer_api_key: ZAMA_RELAYER_API_KEY
+#      under `sources.confidential_transfers.secrets`.
+
+name: callbook-exchange-institutional-reconciliation
+resource_size: s
+
+sources:
+  confidential_transfers:
+    type: dataset
+    dataset_name: zama.decrypted_transfers
+    version: 1.0.0
+    chain_id: 97
+    # Pinned to Callbook Exchange Chain 97 deployment block (DeployExchange.s.sol)
+    start_at: 149224316
+    # Official Zama cUSDCMock (0xbD87...9e78) + Callbook ConfidentialWBNB (0xA4F5...31D4)
+    # Joined off-chain on transaction_hash against TwoSidedMarket Settled/Claimed/Refunded events
+    tokens: "0xbD875FBC6048461f703691793049Da082CeF9e78,0xA4F5dD56813f1AC0d1382cFBB8f298714e2031D4"
+    secrets:
+      delegate_private_key: CALLBOOK_DELEGATE_PRIVATE_KEY
+
+transforms:
+  callbook_ledger_entries:
+    type: sql
+    primary_key: id
+    sql: |
+      SELECT
+        id,
+        block_number,
+        block_timestamp,
+        transaction_hash,
+        contract_address AS token_address,
+        CASE
+          WHEN LOWER(contract_address) = '0xbd875fbc6048461f703691793049da082cef9e78' THEN 'cUSDCMock'
+          WHEN LOWER(contract_address) = '0xa4f5dd56813f1ac0d1382cfbb8f298714e2031d4' THEN 'cWBNB'
+          ELSE 'UNKNOWN'
+        END AS asset_symbol,
+        from_address,
+        to_address,
+        CASE
+          WHEN LOWER(to_address) = '0xd0d4dea970ff4a908a964d094acf84d79840301e' THEN 'ORDER_ESCROW_IN'
+          WHEN LOWER(from_address) = '0xd0d4dea970ff4a908a964d094acf84d79840301e' THEN 'BATCH_SETTLEMENT_OR_REFUND_OUT'
+          ELSE 'EXTERNAL_TRANSFER'
+        END AS flow_direction,
+        amount_handle,
+        zama_decrypted_amount AS clear_amount_raw,
+        zama_decryption_status AS decryption_status,
+        zama_decryption_error AS decryption_error
+      FROM confidential_transfers
+      WHERE LOWER(from_address) = '0xd0d4dea970ff4a908a964d094acf84d79840301e'
+         OR LOWER(to_address) = '0xd0d4dea970ff4a908a964d094acf84d79840301e'
+
+sinks:
+  # Local / staging console preview sink (active by default for `goldsky turbo apply`)
+  reconciliation_stdout:
+    type: print
+    from: callbook_ledger_entries
+
+  # Production persistent PostgreSQL sub-ledger sink (uncomment & attach Goldsky secret):
+  # institutional_postgres:
+  #   type: postgres
+  #   from: callbook_ledger_entries
+  #   schema: callbook_reconciliation
+  #   table: decrypted_erc7984_transfers
+  #   secret_name: CALLBOOK_RECONCILIATION_POSTGRES_URL
+
+  # Production HMAC-signed SIEM / compliance webhook sink (uncomment & attach Goldsky secret):
+  # compliance_siem_webhook:
+  #   type: webhook
+  #   from: callbook_ledger_entries
+  #   url: https://compliance.institution.example/api/goldsky/callbook-transfers
+  #   secret_name: CALLBOOK_WEBHOOK_HMAC_SECRET

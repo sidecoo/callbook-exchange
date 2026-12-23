@@ -90,8 +90,8 @@
   {
     "kind": "test",
     "ref": "apps/web/src/test/callbook.test.tsx",
-    "what": "20/20 web terminal tests + typecheck + Vite build passed: @zama-fhe/sdk 3.9.2 browser encryption & userDecrypt/publicDecrypt wiring, fail-closed chainId=97 guard (RT-04), Live Chain-97 Proofs bundle & 6-field batch tuple decoder, strict CSP + COOP/COEP headers, on-chain ladderId/prices preservation (RT-08), raw cUSDC unit formatting (RT-09), neutral FHE lab & visibility badges (RT-12), and 10x9 THREAT-MODEL.md §1 <-> visibility.json cell-for-cell parity",
-    "at": "2026-12-19T11:07:36Z"
+    "what": "23/23 web terminal tests + typecheck + Vite build + headless Chromium CSP E2E passed: background-preloaded @zama-fhe/sdk 3.9.2 (0.0s ready after background preload in Chromium, 0 CSP/console errors), 1-Click setup, revocable BNB_ACL_HOST IACL delegation & ConfidentialTokenWrappersRegistry badges, Live On-Chain Forensic Diff (0-byte calldata delta), BNB 5 Exposure Surfaces & academic benchmark, Goldsky pipeline & ZAMA_INTEGRATION checks, fail-closed chainId=97 guard (RT-04), and 10x9 THREAT-MODEL.md §1 <-> visibility.json cell-for-cell parity",
+    "at": "2026-12-23T15:44:54Z"
   },
   {
     "kind": "deploy",
@@ -162,5 +162,25 @@
     "ref": "0x2fdd7a3cb7c5dfb3f5665c503b10cf1bdc16cd031da04bd39ce2911782db5165",
     "what": "Instant-counterparty Demo MM live test (Batch #9, 1 external BUY order #17 50 lots @ $609 + 5 event-triggered pre-encrypted demo counterparties): settled via Relayer v2 KMS at k*=16 ($600/BNB), T=170 lots, claimed by 101.9 MB RSS keeper, and externally user-decrypted (fill=50, payment=30000, refund=450, +$9/BNB +1.48% improvement); recorded in docs/live-demo-mm-proof-chain97.json",
     "at": "2026-12-19T11:14:41Z"
+  },
+  {
+    "kind": "live-settlement",
+    "chain": "bsc-testnet",
+    "ref": "0xc94acaea8e0317dae4758dc8e6741ce1f64d5a54781a7ea979832873e28fad5a",
+    "what": "Scenario F (Batch #11, 18-order multi-tick multi-chunk stress test across 6 disclosed demo wallets: 9 bids L17-L19, 9 asks L15-L17, identical 484-byte calldata per order): autonomous 90.4 MB RSS keeper ran O(1) 6 clearSteps + Relayer v2 KMS settle (block 150177171, k*=17 $603/BNB, T=220 lots, buyersRationed=true, A_p=165, A_lvl=285) + 7 HCU-safe multi-chunk claims ([24,26,27,29,31,32], [35,36,39], [23,25], [28,30], [33,34], [37,38], [40]); recorded in docs/live-v3-proofs-chain97.json",
+    "at": "2026-12-23T15:39:39Z"
+  },
+  {
+    "kind": "live-disclosure",
+    "chain": "bsc-testnet",
+    "ref": "0xe905c6146cbc35e211f260e6daa0c3bb2b4e58bf245b17cfeae8191f4eed7126",
+    "what": "Scenario G (Revocable IACL delegation lifecycle on BNB_ACL_HOST 0x9Adac873...ac36 for cUSDCMock): delegateForUserDecryption (block 150176567, gas 55,667, isHandleDelegated=true, expiry=1798126465) followed by revokeDelegationForUserDecryption (0x552d6319...884d, block 150176571, gas 37,923, expiry=0, isHandleDelegated=false); paired with ConfidentialTokenWrappersRegistry check (cUSDCMock=true, cWBNB=false) and goldsky/pipeline.yaml",
+    "at": "2026-12-23T15:34:25Z"
+  },
+  {
+    "kind": "audit",
+    "ref": "contracts/script/fhevm-lint.mjs",
+    "what": "fhEVM 12-rule static security linter + CI workflow (.github/workflows/ci.yml): 6 production files scanned, 0 errors, 2 EIP-4337 allowTransient advisory warnings; cross-checked against upstream fhevm-lint v1.0.0 with all 3 ZamaMultiChainConfig/ERC-7984-interface false positives documented in docs/STATIC-ANALYSIS.md",
+    "at": "2026-12-23T15:38:00Z"
   }
 ]

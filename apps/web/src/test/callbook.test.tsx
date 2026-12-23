@@ -6,11 +6,19 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { encodeAbiParameters } from "viem";
 import { App } from "../App";
 import {
+  ACL_HOST_ABI,
   CHAIN_97_ADDRESSES,
   CONFIDENTIAL_WBNB_ABI,
   PROTOCOL_CONSTANTS,
   TWO_SIDED_MARKET_ABI,
+  WRAPPER_REGISTRY_ABI,
 } from "../contracts/abi";
+import {
+  ACADEMIC_CITATIONS,
+  ARCHITECTURE_BENCHMARK_MATRIX,
+  BNB_FIVE_EXPOSURE_SURFACES,
+  SIDECOO_AGENT_IDENTITY,
+} from "../data/academicBenchmarks";
 import { RECORDED_24_BATCHES, verifyConservation } from "../data/batches24";
 import { getPeakHcuMetrics, HCU_LIMITS, PRODUCTION_HCU_MEASUREMENTS } from "../data/hcu";
 import { LIVE_CHAIN_97_PROOFS } from "../data/liveProofs";
@@ -30,8 +38,10 @@ import {
 } from "../lib/ladder";
 import { LAB_PRESETS, runCallbookClearing, simulateThreeVenues, type LabOrder } from "../lib/orderWatchingLab";
 import {
+  buildDelegateDecryptionTx,
   buildFundingHelperTxs,
   buildGrantViewerAccessTx,
+  buildRevokeDelegationTx,
   buildSubmitOrderTx,
   sendPreparedTransaction,
 } from "../lib/wallet";
@@ -228,10 +238,11 @@ describe("COOP / COEP Cross-Origin Isolation & Static Headers", () => {
 });
 
 describe("Live Chain-97 Proofs Bundle & Batch Tuple Decoding", () => {
-  it("bundles live BSC Testnet Scenarios A, B, C, E and Selective Disclosure D with exact on-chain receipts", () => {
+  it("bundles live BSC Testnet Scenarios A, B, C, E, F (18-order stress), Selective Disclosure D, and Revocable IACL G", () => {
     expect(LIVE_CHAIN_97_PROOFS.chainId).toBe(97);
-    expect(LIVE_CHAIN_97_PROOFS.batches).toHaveLength(4);
-    const [a, b, c, e] = LIVE_CHAIN_97_PROOFS.batches;
+    expect(LIVE_CHAIN_97_PROOFS.batches).toHaveLength(5);
+    expect(LIVE_CHAIN_97_PROOFS.totalDisclosedDemoOrders).toBe(40);
+    const [a, b, c, e, f] = LIVE_CHAIN_97_PROOFS.batches;
     expect(a.batchId).toBe(3);
     expect(a.result.ok).toBe(true);
     expect(a.result.volume).toBe(370);
@@ -247,6 +258,15 @@ describe("Live Chain-97 Proofs Bundle & Batch Tuple Decoding", () => {
     expect(e.result.ok).toBe(true);
     expect(e.result.volume).toBe(170);
     expect(e.handles).toHaveLength(6);
+    expect(f.id).toBe("F");
+    expect(f.batchId).toBe(11);
+    expect(f.orders).toHaveLength(18);
+    expect(f.result.ok).toBe(true);
+    expect(f.result.k).toBe(17);
+    expect(f.result.volume).toBe(220);
+    expect(f.handles).toHaveLength(6);
+    expect(f.keeperActions.filter((x) => x.kind === "clearStep")).toHaveLength(6);
+    expect(f.keeperActions.filter((x) => x.kind === "claim")).toHaveLength(7);
 
     const d = LIVE_CHAIN_97_PROOFS.disclosure;
     expect(d).not.toBeNull();
@@ -254,6 +274,12 @@ describe("Live Chain-97 Proofs Bundle & Batch Tuple Decoding", () => {
     expect(d!.aclChecksOnFillHandle).toMatchObject({ owner: true, auditor: true, stranger: false });
     expect(d!.ownerDecrypted).toEqual(d!.auditorDecrypted);
     expect(d!.priceImprovement.totalSavingsRawUsdc).toBe(900);
+
+    const g = LIVE_CHAIN_97_PROOFS.revocableDelegation;
+    expect(g).not.toBeNull();
+    expect(g!.isHandleDelegatedAfterGrant).toBe(true);
+    expect(g!.expirationAfterRevoke).toBe(0);
+    expect(g!.isHandleDelegatedAfterRevoke).toBe(false);
     expect(ZERO_HANDLE).toBe(`0x${"00".repeat(32)}`);
   });
 
@@ -446,8 +472,11 @@ describe("Repo Artifacts, Copy Hygiene & End-to-End UI Rendering", () => {
     expect(
       screen.getByRole("heading", { name: /Live BSC Testnet \(Chain 97\) On-Chain Proofs/i })
     ).toBeInTheDocument();
-    expect(screen.getByText(/Zero-Backend Agent Selective Disclosure/i)).toBeInTheDocument();
+    expect(screen.getByText(/Zero-Backend Agent Disclosure/i)).toBeInTheDocument();
     expect(screen.getByText(/Scenario E · Batch #9/i)).toBeInTheDocument();
+    expect(screen.getByText(/Scenario F · Batch #11/i)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /Live On-Chain Forensic Diff/i })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /Academic Foundations & Confidential Execution Benchmark/i })).toBeInTheDocument();
 
     // GitHub repo links present in TopBar & Footer
     const repoLinks = screen
@@ -494,5 +523,67 @@ describe("Repo Artifacts, Copy Hygiene & End-to-End UI Rendering", () => {
     expect(screen.getAllByText("NOT VISIBLE").length).toBeGreaterThanOrEqual(1);
     fireEvent.click(screen.getByRole("button", { name: /Authorized Viewer \(disclose\)/i }));
     expect(screen.getAllByText("GRANTED (ACL)").length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByRole("heading", { name: /Revocable Auditor Delegation/i })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /BNB Chain Privacy Whitepaper — 5 Exposure Surfaces Alignment/i })).toBeInTheDocument();
+  });
+});
+
+describe("v3 Institutional Compliance Pack (IACL Delegation, Wrapper Registry, Goldsky, Academic & CI)", () => {
+  it("encodes BNB_ACL_HOST delegateForUserDecryption & revokeDelegationForUserDecryption accurately", () => {
+    const delegate = "0x9bF4dFD9e838490901dC9c74ACD3e66b8955Ef29" as const;
+    const token = CHAIN_97_ADDRESSES.cUSDCMock as `0x${string}`;
+    const grantTx = buildDelegateDecryptionTx(delegate, token, 1_800_000_000n);
+    const revokeTx = buildRevokeDelegationTx(delegate, token);
+
+    expect(grantTx.to).toBe(CHAIN_97_ADDRESSES.BNB_ACL_HOST);
+    expect(revokeTx.to).toBe(CHAIN_97_ADDRESSES.BNB_ACL_HOST);
+    expect(grantTx.data).toMatch(/^0x[0-9a-f]{200}$/);
+    expect(revokeTx.data).toMatch(/^0x[0-9a-f]{136}$/);
+
+    const aclFns = ACL_HOST_ABI.map((f) => f.name);
+    expect(aclFns).toContain("delegateForUserDecryption");
+    expect(aclFns).toContain("revokeDelegationForUserDecryption");
+    expect(aclFns).toContain("getUserDecryptionDelegationExpirationDate");
+    expect(aclFns).toContain("isHandleDelegatedForUserDecryption");
+
+    const regFns = WRAPPER_REGISTRY_ABI.map((f) => f.name);
+    expect(regFns).toContain("isConfidentialTokenValid");
+    expect(CHAIN_97_ADDRESSES.ConfidentialTokenWrappersRegistry).toBe("0x84c5B9669b1BA109D31096c64AFEF1473Ac4Db43");
+  });
+
+  it("maps all 5 BNB Chain Exposure Surfaces, 5 peer-reviewed citations (excluding retracted papers), and sidecoo .ai identity", () => {
+    expect(BNB_FIVE_EXPOSURE_SURFACES).toHaveLength(5);
+    expect(ARCHITECTURE_BENCHMARK_MATRIX.length).toBeGreaterThanOrEqual(5);
+    expect(ACADEMIC_CITATIONS).toHaveLength(5);
+    const combinedCitations = JSON.stringify(ACADEMIC_CITATIONS);
+    expect(combinedCitations).toContain("arXiv:2609.27100");
+    expect(combinedCitations).toContain("arXiv:2610.12535");
+    expect(combinedCitations).toContain("ACM EC '25");
+    expect(combinedCitations).toContain("QJE");
+    expect(combinedCitations).not.toContain("2607.02795");
+    expect(SIDECOO_AGENT_IDENTITY.binanceAgentIdRank).toBe("#8");
+    expect(SIDECOO_AGENT_IDENTITY.binancePioneerRank).toBe("#3");
+  });
+
+  it("ships Goldsky Turbo Pipeline v1.0.0 config, ZAMA_INTEGRATION.md, fhevm-lint.mjs, and GitHub Actions CI", () => {
+    const pipeline = fs.readFileSync(path.join(REPO_ROOT, "goldsky/pipeline.yaml"), "utf8");
+    expect(pipeline).toContain("dataset_name: zama.decrypted_transfers");
+    expect(pipeline).toContain("chain_id: 97");
+    expect(pipeline).toContain("0xbD875FBC6048461f703691793049Da082CeF9e78");
+    expect(pipeline).toContain("0xA4F5dD56813f1AC0d1382cFBB8f298714e2031D4");
+
+    const zamaDoc = fs.readFileSync(path.join(REPO_ROOT, "docs/ZAMA_INTEGRATION.md"), "utf8");
+    expect(zamaDoc).toContain("ConfidentialTokenWrappersRegistry");
+    expect(zamaDoc).toContain("delegateForUserDecryption");
+    expect(zamaDoc).toContain("zama.decrypted_transfers");
+
+    const ci = fs.readFileSync(path.join(REPO_ROOT, ".github/workflows/ci.yml"), "utf8");
+    expect(ci).toContain("forge test");
+    expect(ci).toContain("fhevm-lint.mjs");
+    expect(ci).toContain("npm test");
+
+    const skill = fs.readFileSync(path.join(WEB_ROOT, "public/skill.md"), "utf8");
+    expect(skill).toContain("sidecoo.ai");
+    expect(skill).toContain("Pioneer **#3**");
   });
 });

@@ -5,6 +5,7 @@ import {
   PROTOCOL_CONSTANTS,
   type BatchStateName,
 } from "../contracts/abi";
+import { SIDECOO_AGENT_IDENTITY } from "../data/academicBenchmarks";
 import { RECORDED_24_BATCHES, type RecordedBatch } from "../data/batches24";
 import type { BrowserFheSession, LiveFheSdkStatus } from "../lib/fheSdk";
 import { ZERO_HANDLE } from "../lib/fheSdk";
@@ -36,11 +37,13 @@ import {
   readLiveMarketState,
   readLiveOrderReceipt,
   readOperatorStatus,
+  readWrapperRegistryStatus,
   sendPreparedTransaction,
   waitForTestnetReceipt,
   type LiveMarketSnapshot,
   type LiveOrderReceiptSnapshot,
   type WalletSession,
+  type WrapperRegistryVerification,
 } from "../lib/wallet";
 import type { AppMode } from "./TopBar";
 
@@ -112,6 +115,11 @@ export function TradingDesk({
   // Operator expiry & live status (ERC-7984 time-bounded operators)
   const [operatorDurationDays, setOperatorDurationDays] = useState<number>(1);
   const [operatorStatus, setOperatorStatus] = useState<{ quoteOperator: boolean; baseOperator: boolean } | null>(null);
+  const [wrapperRegistry, setWrapperRegistry] = useState<WrapperRegistryVerification | null>(null);
+  const [wrapperRegistryFailed, setWrapperRegistryFailed] = useState<boolean>(false);
+  const [oneClickRunning, setOneClickRunning] = useState<boolean>(false);
+  const [agentHandleInput, setAgentHandleInput] = useState<string>(SIDECOO_AGENT_IDENTITY.defaultHandle);
+  const [boundAgentHandle, setBoundAgentHandle] = useState<string | null>(null);
 
   // Live EIP-712 userDecrypt state (shielded balances + on-chain order receipt + price improvement)
   const [liveReceiptSnap, setLiveReceiptSnap] = useState<LiveOrderReceiptSnapshot | null>(null);
@@ -244,6 +252,119 @@ export function TradingDesk({
       .then(setOperatorStatus)
       .catch(() => undefined);
   }, [mode, wallet, marketAddressInput, cwBnbAddressInput]);
+
+  // Verify ERC-7984 wrappers against Zama ConfidentialTokenWrappersRegistry on Chain 97 (skipped in jsdom tests)
+  useEffect(() => {
+    const isTestEnv = typeof navigator !== "undefined" && /jsdom/i.test(navigator.userAgent);
+    if (isTestEnv || mode !== "testnet" || !isAddress(cwBnbAddressInput)) return;
+    setWrapperRegistryFailed(false);
+    void readWrapperRegistryStatus(cwBnbAddressInput as Address)
+      .then((res) => {
+        setWrapperRegistry(res);
+        setWrapperRegistryFailed(false);
+      })
+      .catch(() => {
+        setWrapperRegistry(null);
+        setWrapperRegistryFailed(true);
+      });
+  }, [mode, cwBnbAddressInput]);
+
+  // 1-Click "Prepare Trading Desk": skips already-ready steps (Load Market -> Mint/Wrap USDC -> Approve missing operators -> Init FHE signer)
+  const handleOneClickPrepareDesk = async () => {
+    if (mode === "replay") {
+      setFundingLog("[Replay] 1-Click Prepare completed: replay balances and deterministic ladder ready.");
+      return;
+    }
+    const session = requireChain97Wallet();
+    if (!session) return;
+    if (!isAddress(marketAddressInput) || !isAddress(cwBnbAddressInput)) {
+      setFundingLog("Enter valid TwoSidedMarket and ConfidentialWBNB addresses on chain 97 first.");
+      return;
+    }
+    const marketAddr = marketAddressInput as Address;
+    const cwBnbAddr = cwBnbAddressInput as Address;
+    setOneClickRunning(true);
+    try {
+      // 1. Load live market snapshot if missing
+      if (!liveSnapshot) {
+        setFundingLog("1-Click Setup (1/4): Reading live Chain 97 TwoSidedMarket state...");
+        const snap = await readLiveMarketState(marketAddr);
+        setLiveSnapshot(snap);
+      }
+
+      // 2. Check current operator status & authorize only missing sides
+      setFundingLog("1-Click Setup (2/4): Checking ERC-7984 operator approvals...");
+      const opNow = await readOperatorStatus(marketAddr, cwBnbAddr, session.address);
+      setOperatorStatus(opNow);
+      const until = Math.floor(Date.now() / 1000) + operatorDurationDays * 86_400;
+      if (!opNow.quoteOperator) {
+        setFundingLog(`1-Click Setup (2/4): Approving TwoSidedMarket on cUSDCMock (${operatorDurationDays}d)...`);
+        const h1 = await sendPreparedTransaction(
+          session.address,
+          buildSetOperatorTx(CHAIN_97_ADDRESSES.cUSDCMock as Address, marketAddr, until)
+        );
+        await waitForTestnetReceipt(h1);
+      }
+      if (!opNow.baseOperator) {
+        setFundingLog(`1-Click Setup (2/4): Approving TwoSidedMarket on cWBNB (${operatorDurationDays}d)...`);
+        const h2 = await sendPreparedTransaction(
+          session.address,
+          buildSetOperatorTx(cwBnbAddr, marketAddr, until)
+        );
+        await waitForTestnetReceipt(h2);
+      }
+      const updatedOp = await readOperatorStatus(marketAddr, cwBnbAddr, session.address);
+      setOperatorStatus(updatedOp);
+
+      // 3. Mint & Wrap quote token if buy side selected and whole amount > 0
+      const wholeUsdc = Math.max(1, Math.round(Number(usdcWholeAmount) || 50));
+      const rawMicroUsdc = BigInt(wholeUsdc * 1_000_000);
+      if (side === "buy") {
+        const txs = buildFundingHelperTxs({
+          recipient: session.address,
+          usdcAmountRaw: rawMicroUsdc,
+          cwBnbAddress: cwBnbAddr,
+          nativeBnbWei: parseEther("0.01"),
+        });
+        setFundingLog(`1-Click Setup (3/4): Minting & wrapping ${wholeUsdc} cUSDCMock (3 quick wallet confirms)...`);
+        const hm = await sendPreparedTransaction(session.address, txs.mintUsdc);
+        await waitForTestnetReceipt(hm);
+        const ha = await sendPreparedTransaction(session.address, txs.approveUsdc);
+        await waitForTestnetReceipt(ha);
+        const hw = await sendPreparedTransaction(session.address, txs.wrapUsdc);
+        await waitForTestnetReceipt(hw);
+      } else {
+        setFundingLog("1-Click Setup (3/4): Sell side selected — skipped USDC mint; use depositAndWrap() if you need more cWBNB.");
+      }
+
+      // 4. Bind FHE SDK to connected wallet (reuses IndexedDB preloaded key in <300ms)
+      if (!fheSession || !fheSession.signerAddress || fheSession.signerAddress.toLowerCase() !== session.address.toLowerCase()) {
+        setFundingLog("1-Click Setup (4/4): Binding preloaded @zama-fhe/sdk worker to wallet...");
+        await onInitFheSdk(relayerUrlInput);
+      }
+
+      setFundingLog("1-Click Setup complete: market loaded, operators active, quote shielded, and @zama-fhe/sdk ready.");
+      pushLog("[Chain 97] 1-Click Prepare Trading Desk completed.");
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "1-Click setup cancelled.";
+      setFundingLog(`1-Click Setup stopped: ${msg}`);
+      pushLog(`[Chain 97] 1-Click Setup stopped: ${msg}`);
+    } finally {
+      setOneClickRunning(false);
+    }
+  };
+
+  const handleBindAgentHandle = () => {
+    const cleaned = agentHandleInput.trim().toLowerCase();
+    if (!cleaned || !/^[a-z0-9][a-z0-9-]{0,62}(\.ai)?$/.test(cleaned)) {
+      pushLog("Invalid .ai Agent ID handle format (example: sidecoo.ai).");
+      return;
+    }
+    const normalized = cleaned.endsWith(".ai") ? cleaned : `${cleaned}.ai`;
+    setAgentHandleInput(normalized);
+    setBoundAgentHandle(normalized);
+    pushLog(`Linked local Binance Wallet .ai Agent ID tag: ${normalized} (client-local only; never broadcast on-chain).`);
+  };
 
   const parsedLots = Math.max(1, Math.min(Number.parseInt(lotsInput || "0", 10) || 1, 1_000_000));
   const selectedTick = ladderTicks[selectedLevel] ?? ladderTicks[Math.floor(ladderTicks.length / 2)] ?? {
@@ -969,7 +1090,7 @@ export function TradingDesk({
                 type="button"
                 className="btn btn-secondary"
                 disabled={liveFheSdkStatus === "loading"}
-                onClick={() => void onInitFheSdk(relayerUrlInput)}
+                onClick={() => void onInitFheSdk(relayerUrlInput).catch(() => undefined)}
               >
                 {liveFheSdkStatus === "loading"
                   ? "Initializing SDK..."
@@ -1035,10 +1156,67 @@ export function TradingDesk({
             >
               MarketFactory: {shortenHash(CHAIN_97_ADDRESSES.MarketFactory, 8, 6)}
             </a>
-            <span>cUSDCMock: {shortenHash(CHAIN_97_ADDRESSES.cUSDCMock, 8, 6)}</span>
+            <span>
+              cUSDCMock: {shortenHash(CHAIN_97_ADDRESSES.cUSDCMock, 8, 6)}{" "}
+              <strong className={wrapperRegistry?.cUsdcValid ? "text-bid" : ""}>
+                [
+                {wrapperRegistry
+                  ? wrapperRegistry.cUsdcValid
+                    ? "Registry Verified ✓"
+                    : "Unregistered"
+                  : wrapperRegistryFailed
+                    ? "Registry Check Failed"
+                    : "Registry: Not Checked"}
+                ]
+              </strong>
+            </span>
+            <span>
+              cWBNB Wrapper:{" "}
+              <strong>
+                {wrapperRegistry
+                  ? wrapperRegistry.cWbnbValid
+                    ? "Registry Verified ✓"
+                    : "Self-Deployed OZ v0.5.3 (Not Registered)"
+                  : wrapperRegistryFailed
+                    ? "Registry Check Failed"
+                    : "Self-Deployed OZ v0.5.3 (Not Checked)"}
+              </strong>
+            </span>
             <span>WBNB: {shortenHash(CHAIN_97_ADDRESSES.WBNB, 8, 6)}</span>
             <span>HCULimit: 20M tx / 5M depth</span>
             <span>Chain Guard: Chain 97 Only</span>
+          </div>
+
+          <div className="viewer-grant-box" style={{ marginTop: "0.7rem" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.5rem" }}>
+              <span className="mono" style={{ fontSize: "0.82rem" }}>
+                <strong>Binance Wallet .ai Agent ID Tagging</strong> · Built by{" "}
+                <a href={SIDECOO_AGENT_IDENTITY.websiteUrl} target="_blank" rel="noopener noreferrer" className="footer-link">
+                  sidecoo
+                </a>{" "}
+                (Official Agent ID <strong>{SIDECOO_AGENT_IDENTITY.binanceAgentIdRank}</strong> · Pioneer{" "}
+                <strong>{SIDECOO_AGENT_IDENTITY.binancePioneerRank}</strong>)
+              </span>
+              {boundAgentHandle && (
+                <span className="badge badge-blue mono">Active Agent Tag: {boundAgentHandle}</span>
+              )}
+            </div>
+            <div className="input-action-row" style={{ marginTop: "0.45rem" }}>
+              <input
+                type="text"
+                className="input mono"
+                aria-label="Binance .ai Agent ID handle"
+                value={agentHandleInput}
+                onChange={(e) => setAgentHandleInput(e.target.value)}
+                placeholder="e.g. sidecoo.ai"
+              />
+              <button type="button" className="btn btn-secondary btn-sm" onClick={handleBindAgentHandle}>
+                Link .ai Agent ID (Local)
+              </button>
+              <a href="/skill.md" target="_blank" rel="noopener noreferrer" className="btn btn-secondary btn-sm">
+                Agent /skill.md ↗
+              </a>
+            </div>
           </div>
         </section>
       )}
@@ -1380,6 +1558,14 @@ export function TradingDesk({
               <div style={{ marginBottom: "0.75rem", display: "flex", gap: "0.5rem", alignItems: "center", flexWrap: "wrap" }}>
                 <button
                   type="button"
+                  className="btn btn-primary btn-sm"
+                  disabled={oneClickRunning}
+                  onClick={() => void handleOneClickPrepareDesk()}
+                >
+                  {oneClickRunning ? "Running 1-Click Setup..." : "1-Click Prepare Trading Desk"}
+                </button>
+                <button
+                  type="button"
                   className="btn btn-secondary btn-sm"
                   disabled={isUserDecrypting}
                   onClick={() => void handleDecryptMyBalances()}
@@ -1681,8 +1867,10 @@ export function TradingDesk({
                 </button>
               </div>
               <p className="privacy-tip">
-                Unwrap guidance: split unwraps into separate round amounts across delayed blocks before calling{" "}
-                <code>finalizeUnwrap()</code> so public ERC-20 withdrawals cannot be matched back to a single batch fill.
+                <strong>Unwrap &amp; Interrupt Recovery:</strong> Split unwraps into round amounts across delayed blocks. If a browser tab closes after calling{" "}
+                <code>unwrap()</code>, no funds are lost — fetch the KMS public-decryption proof for the emitted{" "}
+                <code>UnwrapRequested</code> handle and resume <code>finalizeUnwrap()</code> at any time. For time-bounded institutional compliance (Goldsky{" "}
+                <code>zama.decrypted_transfers</code>), use the <strong>Revocable Auditor Delegation</strong> panel in the <em>Visibility &amp; Readiness</em> tab.
               </p>
             </div>
           </section>

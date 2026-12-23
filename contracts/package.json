@@ -6,7 +6,8 @@
     "test": "forge test",
     "test:hcu": "forge test --match-contract HcuTest -vv",
     "test:continuous": "forge test --match-contract ContinuousBatchesTest -vv",
-    "test:fork": "forge test --match-contract ForkTest -vv"
+    "test:fork": "forge test --match-contract ForkTest -vv",
+    "lint:fhevm": "node script/fhevm-lint.mjs src"
   },
   "dependencies": {
     "@fhevm/forge": "0.14.2",

@@ -34,6 +34,22 @@ cd contracts && slither . --filter-paths "node_modules|test/|script/" --exclude-
 | Informational | `low-level-calls` | 1 | `CallbookBook.withdraw()` uses a pull-pattern low-level BNB transfer under `nonReentrant`, zeroing `credits[msg.sender] = 0` before calling `to.call{value: amount}("")` and reverting on failure. |
 | Informational | `naming-convention` | 1 | Public state variable `TwoSidedMarket.K` matches the mathematical specification notation for ladder level count (`K = 32`). |
 
+## fhEVM-Specific Static Security Linting (`fhevm-lint`)
+
+Because generic Solidity analyzers treat `euint64`/`ebool` as opaque `bytes32`, we additionally ran FHEVM-specific static analysis across all 6 production files in `contracts/src/`:
+
+1. **CI-Enforced 12-Rule Checker (`contracts/script/fhevm-lint.mjs`)** — runs on every push/PR in `.github/workflows/ci.yml`:
+   ```sh
+   cd contracts && npm run lint:fhevm
+   ```
+   - Result: **6 files scanned — 0 errors, 2 advisory warnings** (`FHE-011`: `FHE.allowTransient` EIP-4337 AA note in `ConfidentialWBNB.sol:34` and `Orders.sol:88`; direct EOA calls are unaffected and transient ACL is scoped to the exact ERC-7984 target token).
+   - `CallbookBook.sol`, `Clearing.sol`, `MarketFactory.sol`, and `TwoSidedMarket.sol`: **0 errors, 0 warnings**.
+2. **Upstream `0xE1337/fhevm-skill` `fhevm-lint v1.0.0` Cross-Check** (ran locally against unmodified `contracts/src/`):
+   - Reported **3 false-positive errors** and **12 advisory warnings**, all verified benign without modifying deployed Sourcify-verified bytecode:
+     - `ConfidentialWBNB.sol:19 (R-007)`: `fhevm-lint v1.0.0` regex checks only for legacy `ZamaEthereumConfig`; `ConfidentialWBNB` inherits `@fhevm/solidity@0.14.9`'s newer **`ZamaMultiChainConfig`** (supporting both Chain 97 and Chain 56).
+     - `Orders.sol:17–18 (R-006)`: Flagged `interface IConfidentialToken`'s standard ERC-7984 inter-contract signatures (`confidentialTransfer` / `confidentialTransferFrom`), which are internal contract-to-contract calls, not EOA user entry points. All user-facing entry points (`submitBuy`, `submitSell`) accept `externalEuint64` / `externalEuint8` + `bytes calldata proof` validated via `FHE.fromExternal()`.
+     - `Clearing.sol` / `Orders.sol` `R-002` warnings: Ephemeral in-memory loop intermediates (`a[i]`, `b[k]`, `lv[j]`, `start`, `end`) never persisted across transactions, plus `r.payment`/`r.refund` which are granted ACL immediately via `_grant()` helper calls.
+
 ## Aderyn Note
 
 Aderyn was unavailable on this Windows host (the scoped npm package `@cyfrin/aderyn` returned HTTP 404 and the crates.io release is yanked). No unverified third-party package was substituted.

@@ -1,13 +1,21 @@
 import { useState } from "react";
-import { isAddress, type Address } from "viem";
+import { isAddress, type Address, type Hex } from "viem";
 import { CHAIN_97_ADDRESSES } from "../contracts/abi";
+import {
+  ACADEMIC_CITATIONS,
+  ARCHITECTURE_BENCHMARK_MATRIX,
+  BNB_FIVE_EXPOSURE_SURFACES,
+  SIDECOO_AGENT_IDENTITY,
+} from "../data/academicBenchmarks";
 import { LIVE_CHAIN_97_PROOFS, type LiveScenarioBatchProof } from "../data/liveProofs";
 import { verifyBatchPublicDecrypt, type DecodedBatchTuple } from "../lib/fheSdk";
 import { formatLots, formatRawUsdc, formatUsdPrice, shortenHash } from "../lib/ladder";
 import {
   countChainOrdersByAttribution,
   readAclPersistAllowed,
+  readForensicTxDiff,
   readLiveBatchFull,
+  type ForensicTxDiffResult,
 } from "../lib/wallet";
 
 interface BatchVerificationResult {
@@ -43,6 +51,63 @@ export function LiveProofExplorer() {
     custom?: { address: string; allowed: boolean };
   } | null>(null);
   const [aclError, setAclError] = useState<string | null>(null);
+
+  // Live On-Chain Forensic Diff state (proves constant calldata length & zero price/size side-channel)
+  const [forensicPairIdx, setForensicPairIdx] = useState<number>(0);
+  const [forensicBusy, setForensicBusy] = useState<boolean>(false);
+  const [forensicDiff, setForensicDiff] = useState<ForensicTxDiffResult | null>(null);
+  const [forensicError, setForensicError] = useState<string | null>(null);
+
+  const forensicPairs: ReadonlyArray<{
+    label: string;
+    descA: string;
+    txA: Hex;
+    descB: string;
+    txB: Hex;
+  }> = [
+    {
+      label: "18-Order Stress Batch #11 Buy Diff (25 lots @ L19 $609 vs 45 lots @ L17 $603)",
+      descA: "Order #23: BUY 25 lots @ L19 ($609)",
+      txA: "0x44809e91be13d6e719f419c6c5202d0d1bd72b6b990c4e149d74564018a0af7b",
+      descB: "Order #40: BUY 45 lots @ L17 ($603)",
+      txB: "0x2970bc05f35579a4130452fad775c22c7a41622cbab19441ef61250ff47bc064",
+    },
+    {
+      label: "Same-Side Buy Diff (100 lots @ L20 $612 vs 150 lots @ L17 $603 · Batch #3)",
+      descA: "Order #5: BUY 100 lots @ L20 ($612)",
+      txA: "0x181438ecc95e71665b9b9d0983c307de1e52c43fc72f50ca34486ae2d3430714",
+      descB: "Order #4: BUY 150 lots @ L17 ($603)",
+      txB: "0x3d0f54d41d46a62c61beb8b8f7bd68cc7ce9d12ff7d15646587e786dbb2ba778",
+    },
+    {
+      label: "Same-Side Sell Diff (100 lots @ L14 $594 vs 150 lots @ L16 $600 · Batch #3)",
+      descA: "Order #3: SELL 100 lots @ L14 ($594)",
+      txA: "0xecbb53ce1004e7bd52e22378ce1833335f809deb28ea109ea61334c57adbd94c",
+      descB: "Order #7: SELL 150 lots @ L16 ($600)",
+      txB: "0xa93cb4fd22101bbd80fe6652529655a9e0f326a692b1e6f46c617e740564ae78",
+    },
+    {
+      label: "Cross-Side Diff (BUY 100 @ L20 $612 vs SELL 120 @ L15 $597 · Batch #3)",
+      descA: "Order #5: BUY 100 lots @ L20 ($612)",
+      txA: "0x181438ecc95e71665b9b9d0983c307de1e52c43fc72f50ca34486ae2d3430714",
+      descB: "Order #6: SELL 120 lots @ L15 ($597)",
+      txB: "0x8d62aa7938a9d06e853b5d4b448e3d16e8686ea331b8775362f1ed082ad67c78",
+    },
+  ];
+  const activeForensicPair = forensicPairs[forensicPairIdx] ?? forensicPairs[0];
+
+  const handleRunForensicDiff = async () => {
+    setForensicError(null);
+    setForensicBusy(true);
+    try {
+      const diff = await readForensicTxDiff(activeForensicPair.txA, activeForensicPair.txB);
+      setForensicDiff(diff);
+    } catch (err) {
+      setForensicError(err instanceof Error ? err.message : "Failed to fetch live transactions from Chain 97.");
+    } finally {
+      setForensicBusy(false);
+    }
+  };
 
   const disclosedDemoAddresses = [
     ...proof.demoParticipantsDisclosure.buyers.map((b) => b.address),
@@ -453,6 +518,171 @@ export function LiveProofExplorer() {
         </section>
       )}
 
+      {/* Live On-Chain Forensic Diff (Calldata Length & Gas Side-Channel Proof) */}
+      <section className="panel" aria-label="Live on-chain forensic calldata and gas diff">
+        <div className="panel-head">
+          <div>
+            <h2>Live On-Chain Forensic Diff — Zero Size / Price Side-Channel</h2>
+            <p className="panel-subcopy">
+              Fetch two live BSC Testnet (Chain 97) orders with completely different lot quantities and limit ticks directly via RPC and compare their on-chain calldata byte length and gas usage.
+            </p>
+          </div>
+          <span className="mono muted-inline">Live Chain-97 RPC Diff</span>
+        </div>
+
+        <div className="input-action-row" style={{ marginTop: "0.6rem" }}>
+          <select
+            aria-label="Select Chain-97 order pair for forensic diff"
+            className="input mono"
+            value={forensicPairIdx}
+            onChange={(e) => {
+              setForensicPairIdx(Number(e.target.value));
+              setForensicDiff(null);
+            }}
+          >
+            {forensicPairs.map((pair, idx) => (
+              <option key={pair.label} value={idx}>
+                {pair.label}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            className="btn btn-primary btn-sm"
+            disabled={forensicBusy}
+            onClick={() => void handleRunForensicDiff()}
+          >
+            {forensicBusy ? "Fetching Chain-97 Txs..." : "Run Live Forensic Diff (Zero Wallet)"}
+          </button>
+        </div>
+
+        {forensicError && <p className="inline-feedback mono">{forensicError}</p>}
+
+        {forensicDiff && (
+          <div className="table-wrap" style={{ marginTop: "0.75rem" }}>
+            <table className="data-table mono">
+              <thead>
+                <tr>
+                  <th>Forensic Metric (Live Chain 97)</th>
+                  <th>{activeForensicPair.descA}</th>
+                  <th>{activeForensicPair.descB}</th>
+                  <th>Observed Delta</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Transaction Hash</td>
+                  <td>
+                    <a href={`${explorer}/tx/${forensicDiff.txA.txHash}`} target="_blank" rel="noopener noreferrer" className="footer-link">
+                      {shortenHash(forensicDiff.txA.txHash, 8, 6)} ↗
+                    </a>
+                  </td>
+                  <td>
+                    <a href={`${explorer}/tx/${forensicDiff.txB.txHash}`} target="_blank" rel="noopener noreferrer" className="footer-link">
+                      {shortenHash(forensicDiff.txB.txHash, 8, 6)} ↗
+                    </a>
+                  </td>
+                  <td>Blocks {forensicDiff.txA.blockNumber} / {forensicDiff.txB.blockNumber}</td>
+                </tr>
+                <tr>
+                  <td>Function Selector</td>
+                  <td>{forensicDiff.txA.selector}</td>
+                  <td>{forensicDiff.txB.selector}</td>
+                  <td><strong>{forensicDiff.sameSelector ? "IDENTICAL SELECTOR" : "CROSS-SIDE (buy vs sell)"}</strong></td>
+                </tr>
+                <tr>
+                  <td>Calldata Payload Length</td>
+                  <td>{forensicDiff.txA.calldataBytes} bytes</td>
+                  <td>{forensicDiff.txB.calldataBytes} bytes</td>
+                  <td>
+                    <strong>
+                      {forensicDiff.calldataByteDelta === 0
+                        ? "0 bytes delta (IDENTICAL)"
+                        : `${forensicDiff.calldataByteDelta} bytes`}
+                    </strong>
+                  </td>
+                </tr>
+                <tr>
+                  <td>On-Chain Gas Used</td>
+                  <td>{forensicDiff.txA.gasUsed.toLocaleString("en-US")}</td>
+                  <td>{forensicDiff.txB.gasUsed.toLocaleString("en-US")}</td>
+                  <td>
+                    <strong>
+                      {forensicDiff.gasUsedDelta.toLocaleString("en-US")} gas ({forensicDiff.gasUsedDeltaPct}%)
+                    </strong>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+            <p className="privacy-tip" style={{ marginTop: "0.45rem" }}>
+              <strong>Interpretation:</strong> Fixed 5-bit encrypted price mux + constant 32-level FHE accumulation produce{" "}
+              <strong>0-byte calldata variance</strong> across completely different order sizes and limit levels. The fixed ~124k gas difference between the first order on a side and subsequent orders comes from constant initialization vs. accumulation paths on empty buckets, and tiny ~4–24 gas differences between later orders reflect random zero/non-zero ciphertext byte counts in calldata — never the encrypted quantity or limit price.
+            </p>
+          </div>
+        )}
+      </section>
+
+      {/* Academic & Peer Architecture Benchmark Matrix + BNB 5 Exposure Surfaces */}
+      <section className="panel" aria-label="Academic foundations and confidential execution comparison">
+        <div className="panel-head">
+          <div>
+            <h2>Academic Foundations &amp; Confidential Execution Benchmark</h2>
+            <p className="panel-subcopy">
+              Why Callbook Exchange combines 60s frequent batch auctions with permanently encrypted 32-level orderbooks (<code>DL_k</code>/<code>SL_k</code> never decrypted) — benchmarked against peer-reviewed market-microstructure research and live peer designs.
+            </p>
+          </div>
+          <span className="mono muted-inline">QJE &apos;15 · ACM EC &apos;25 · arXiv 2025–2026</span>
+        </div>
+
+        <div className="table-wrap" style={{ marginTop: "0.7rem" }}>
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th>Execution Architecture</th>
+                <th>Price Discovery</th>
+                <th>Orderbook Confidentiality</th>
+                <th>Trust &amp; Liveness</th>
+                <th>Academic / Security Basis</th>
+              </tr>
+            </thead>
+            <tbody>
+              {ARCHITECTURE_BENCHMARK_MATRIX.map((row) => (
+                <tr key={row.protocolModel}>
+                  <th scope="row">{row.protocolModel}</th>
+                  <td>{row.priceDiscovery}</td>
+                  <td>{row.bookConfidentiality}</td>
+                  <td>{row.trustAndLiveness}</td>
+                  <td>{row.academicReference}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+
+        <div className="desk-grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", marginTop: "0.75rem" }}>
+          {ACADEMIC_CITATIONS.map((cite) => (
+            <div key={cite.id} className="receipt-card" style={{ padding: "0.85rem" }}>
+              <div className="mono muted-inline" style={{ fontSize: "0.75rem" }}>
+                [{cite.id}] {cite.venue}
+              </div>
+              <div style={{ fontWeight: 600, marginTop: "0.2rem" }}>{cite.title}</div>
+              <div className="muted-inline" style={{ fontSize: "0.8rem", marginBottom: "0.35rem" }}>
+                {cite.authors}
+              </div>
+              <p className="panel-subcopy" style={{ margin: 0 }}>
+                {cite.relevanceToCallbook}
+              </p>
+            </div>
+          ))}
+        </div>
+
+        <p className="privacy-tip" style={{ marginTop: "0.65rem" }}>
+          <strong>BNB Chain Privacy Whitepaper Coverage ({BNB_FIVE_EXPOSURE_SURFACES.length}/5 Exposure Surfaces):</strong>{" "}
+          Identity, Balances, Selective Disclosure, Transaction Graph, and Intent &amp; Execution — full breakdown and revocable{" "}
+          <code>BNB_ACL_HOST</code> delegation panel available in the <em>Visibility &amp; Readiness</em> tab.
+        </p>
+      </section>
+
       {/* Honest Residual Leakage & Agent Zero-Backend Disclosure */}
       <section className="panel" aria-label="Honest observer inference and agent selective disclosure">
         <div className="panel-head">
@@ -470,12 +700,18 @@ export function LiveProofExplorer() {
             </p>
           </div>
           <div className="receipt-card" style={{ padding: "0.9rem" }}>
-            <h3 style={{ marginTop: 0 }}>Zero-Backend Agent Selective Disclosure</h3>
+            <h3 style={{ marginTop: 0 }}>Zero-Backend Agent Disclosure &amp; Binance .ai Agent ID</h3>
             <p className="panel-subcopy">
-              Autonomous AI agents do not need a centralized pairing server to report fills to their human operator.
-              An agent submits encrypted orders with its BSC key and calls{" "}
-              <code>TwoSidedMarket.disclose(orderId, humanOwner)</code> (up to 3 viewers). The human connects their
-              own wallet here to decrypt fills and surplus directly from Zama KMS. Protocol specs for agents:{" "}
+              Built by{" "}
+              <a href={SIDECOO_AGENT_IDENTITY.websiteUrl} target="_blank" rel="noopener noreferrer" className="footer-link mono">
+                {SIDECOO_AGENT_IDENTITY.teamName}
+              </a>{" "}
+              (Binance Wallet Official Agent ID <strong>{SIDECOO_AGENT_IDENTITY.binanceAgentIdRank}</strong> · Pioneer{" "}
+              <strong>{SIDECOO_AGENT_IDENTITY.binancePioneerRank}</strong>). Autonomous AI agents submit encrypted orders
+              with their BSC key and authorize human operators or compliance sub-ledgers via per-order{" "}
+              <code>TwoSidedMarket.disclose(orderId, viewer)</code> (immutable, &le;3 viewers) or contract-scoped revocable{" "}
+              <code>BNB_ACL_HOST.delegateForUserDecryption()</code> (Goldsky <code>zama.decrypted_transfers</code> ready).
+              Protocol specs:{" "}
               <a href="/skill.md" target="_blank" rel="noopener noreferrer" className="footer-link mono">
                 /skill.md
               </a>{" "}

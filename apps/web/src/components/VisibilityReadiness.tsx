@@ -1,4 +1,7 @@
 import { useState } from "react";
+import { CHAIN_97_ADDRESSES } from "../contracts/abi";
+import { BNB_FIVE_EXPOSURE_SURFACES } from "../data/academicBenchmarks";
+import { LIVE_CHAIN_97_PROOFS } from "../data/liveProofs";
 import { MAINNET_READINESS_MATRIX, NETWORK_ADDRESSES } from "../data/readiness";
 import {
   classifyFactForActor,
@@ -8,6 +11,12 @@ import {
   type PerspectiveActor,
 } from "../data/repoArtifacts";
 import { shortenHash } from "../lib/ladder";
+import {
+  readWrapperRegistryStatus,
+  type WalletSession,
+  type WrapperRegistryVerification,
+} from "../lib/wallet";
+import { RevocableDelegationPanel } from "./RevocableDelegationPanel";
 
 const PERSPECTIVES: { id: PerspectiveActor; label: string; summary: string }[] = [
   {
@@ -42,9 +51,35 @@ const PERSPECTIVES: { id: PerspectiveActor; label: string; summary: string }[] =
   },
 ];
 
-export function VisibilityReadiness() {
+interface VisibilityReadinessProps {
+  wallet?: WalletSession | null;
+  onConnectWallet?: () => void;
+  onSwitchTestnet?: () => void;
+}
+
+export function VisibilityReadiness({
+  wallet = null,
+  onConnectWallet = () => {},
+  onSwitchTestnet = () => {},
+}: VisibilityReadinessProps) {
   const [actor, setActor] = useState<PerspectiveActor>("public");
+  const [registryStatus, setRegistryStatus] = useState<WrapperRegistryVerification | null>(null);
+  const [registryBusy, setRegistryBusy] = useState<boolean>(false);
+  const [registryErr, setRegistryErr] = useState<string | null>(null);
   const activePerspective = PERSPECTIVES.find((p) => p.id === actor) ?? PERSPECTIVES[2];
+
+  const handleCheckRegistry = async () => {
+    setRegistryErr(null);
+    setRegistryBusy(true);
+    try {
+      const res = await readWrapperRegistryStatus();
+      setRegistryStatus(res);
+    } catch (err) {
+      setRegistryErr(err instanceof Error ? err.message : "Failed to query ConfidentialTokenWrappersRegistry.");
+    } finally {
+      setRegistryBusy(false);
+    }
+  };
 
   return (
     <div className="vis-layout">
@@ -121,6 +156,112 @@ export function VisibilityReadiness() {
                   </tr>
                 );
               })}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      {/* 1b. Revocable Institutional Auditor Delegation + Goldsky Reconciliation */}
+      <RevocableDelegationPanel
+        wallet={wallet}
+        onConnectWallet={onConnectWallet}
+        onSwitchTestnet={onSwitchTestnet}
+        liveProofSummary={LIVE_CHAIN_97_PROOFS.revocableDelegation ?? null}
+      />
+
+      {/* 1c. Official ConfidentialTokenWrappersRegistry On-Chain Verification & Goldsky Package */}
+      <section className="panel" aria-label="Confidential token wrapper registry and Goldsky reconciliation">
+        <div className="panel-head">
+          <div>
+            <h2>On-Chain Wrapper Registry &amp; Goldsky Reconciliation</h2>
+            <p className="panel-subcopy">
+              Verify ERC-7984 token wrappers live against Zama&apos;s Chain-97{" "}
+              <code>ConfidentialTokenWrappersRegistry</code> (
+              <code>{shortenHash(CHAIN_97_ADDRESSES.ConfidentialTokenWrappersRegistry, 8, 6)}</code>) and pair with{" "}
+              <code>goldsky/pipeline.yaml</code> (<code>zama.decrypted_transfers</code> v1.0.0) for institutional sub-ledgers.
+            </p>
+          </div>
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            disabled={registryBusy}
+            onClick={() => void handleCheckRegistry()}
+          >
+            {registryBusy ? "Querying Registry..." : "Verify Wrappers On-Chain (Zero Wallet)"}
+          </button>
+        </div>
+
+        <div className="kpi-grid mono" style={{ marginTop: "0.7rem" }}>
+          <div className="kpi-card">
+            <div className="muted-label">Quote Token · cUSDCMock ({shortenHash(CHAIN_97_ADDRESSES.cUSDCMock, 6, 4)})</div>
+            <div className="metric-md">
+              <span className={`vis-badge ${registryStatus?.cUsdcValid ? "vis-visible" : "vis-granted"}`}>
+                {registryStatus
+                  ? registryStatus.cUsdcValid
+                    ? "REGISTRY VERIFIED (LIVE TRUE)"
+                    : "UNREGISTERED (LIVE FALSE)"
+                  : registryErr
+                    ? "CHECK FAILED"
+                    : "NOT CHECKED (CLICK TO QUERY)"}
+              </span>
+            </div>
+            <div className="muted-inline">Official Zama ERC-7984 quote wrapper (queries isConfidentialTokenValid live)</div>
+          </div>
+          <div className="kpi-card">
+            <div className="muted-label">Base Token · cWBNB ({shortenHash(CHAIN_97_ADDRESSES.ConfidentialWBNB, 6, 4)})</div>
+            <div className="metric-md">
+              <span className="vis-badge vis-granted">
+                {registryStatus
+                  ? registryStatus.cWbnbValid
+                    ? "REGISTRY VERIFIED (LIVE TRUE)"
+                    : "SELF-DEPLOYED OZ v0.5.3 (LIVE FALSE)"
+                  : registryErr
+                    ? "CHECK FAILED"
+                    : "SELF-DEPLOYED OZ v0.5.3 (NOT CHECKED)"}
+              </span>
+            </div>
+            <div className="muted-inline">Unmodified OpenZeppelin ERC7984ERC20Wrapper (Sourcify exact_match; pending mainnet registry)</div>
+          </div>
+          <div className="kpi-card">
+            <div className="muted-label">Institutional Streaming · Goldsky Turbo</div>
+            <div className="metric-md">zama.decrypted_transfers</div>
+            <div className="muted-inline">Deployment-ready config in goldsky/pipeline.yaml (chain_id: 97, start_at: 149224316)</div>
+          </div>
+        </div>
+        {registryErr && <p className="inline-feedback mono">{registryErr}</p>}
+      </section>
+
+      {/* 1d. BNB Chain Privacy Whitepaper 5 Exposure Surfaces */}
+      <section className="panel" aria-label="BNB Chain Privacy Whitepaper 5 Exposure Surfaces">
+        <div className="panel-head">
+          <div>
+            <h2>BNB Chain Privacy Whitepaper — 5 Exposure Surfaces Alignment</h2>
+            <p className="panel-subcopy">
+              Maps Callbook Exchange&apos;s cryptographic controls and honest residual boundaries directly onto BNB Chain&apos;s &ldquo;Public Settlement, Private Books&rdquo; framework.
+            </p>
+          </div>
+          <span className="mono muted-inline">5/5 Surfaces Mapped</span>
+        </div>
+
+        <div tabIndex={0} role="region" aria-label="BNB Chain 5 Exposure Surfaces table" className="table-wrapper">
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th scope="col">Exposure Surface</th>
+                <th scope="col">Threat</th>
+                <th scope="col">Callbook Exchange Mitigation</th>
+                <th scope="col">Honest Boundary</th>
+              </tr>
+            </thead>
+            <tbody>
+              {BNB_FIVE_EXPOSURE_SURFACES.map((row) => (
+                <tr key={row.surface}>
+                  <th scope="row" className="mono">{row.surface}</th>
+                  <td>{row.threat}</td>
+                  <td>{row.callbookMitigation}</td>
+                  <td>{row.honestBoundary}</td>
+                </tr>
+              ))}
             </tbody>
           </table>
         </div>

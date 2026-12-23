@@ -11,6 +11,7 @@ interface TopBarProps {
   wasmStatus: WasmThreadingStatus;
   liveFheSdkStatus: LiveFheSdkStatus;
   liveFheInitMs: number | null;
+  fhePreloaded?: boolean;
   wallet: WalletSession | null;
   walletError: string | null;
   onConnectWallet: () => void;
@@ -25,6 +26,7 @@ export function TopBar({
   wasmStatus,
   liveFheSdkStatus,
   liveFheInitMs,
+  fhePreloaded = false,
   wallet,
   walletError,
   onConnectWallet,
@@ -43,9 +45,11 @@ export function TopBar({
     mode === "replay"
       ? "Deterministic Replay (Offline)"
       : liveFheSdkStatus === "ready"
-        ? `@zama-fhe/sdk Active (${liveFheInitMs ?? 0}ms)`
+        ? fhePreloaded
+          ? `@zama-fhe/sdk Preloaded (${liveFheInitMs ?? 0}ms)`
+          : `@zama-fhe/sdk Active (${liveFheInitMs ?? 0}ms)`
         : liveFheSdkStatus === "loading"
-          ? "Initializing @zama-fhe/sdk..."
+          ? "Warming @zama-fhe/sdk Worker..."
           : liveFheSdkStatus === "error"
             ? "Live FHE SDK: Init Failed"
             : "Live FHE SDK: Not Initialized";

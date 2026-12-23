@@ -70,6 +70,7 @@ export const NETWORK_ADDRESSES: readonly NetworkAddressRow[] = [
   { network: "BSC Testnet (97)", asset: "Zama BNB_FHEVM_EXECUTOR", address: "0x24f6bBCd97E2FE90E43cb9C32B89A9828d8Ece08", status: "Live" },
   { network: "BSC Testnet (97)", asset: "Zama BNB_KMS_VERIFIER", address: "0x1F7CAD0c05fDED5F988683AdfDB4F242b310cdcB", status: "Live" },
   { network: "BSC Testnet (97)", asset: "Zama BNB_HCU_LIMIT", address: "0x7bDfa66E82659de3e47C6bc69E97B82f7142441E", status: "Live (20M HCU / 5M depth verified)" },
+  { network: "BSC Testnet (97)", asset: "Zama ConfidentialTokenWrappersRegistry", address: "0x84c5B9669b1BA109D31096c64AFEF1473Ac4Db43", status: "Live (cUSDCMock = true; cWBNB self-deployed OZ v0.5.3)" },
   { network: "BSC Mainnet (56)", asset: "Official WBNB", address: "0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c", status: "Live on BSC Mainnet" },
   { network: "BSC Mainnet (56)", asset: "Official cUSDT / cUSDC", address: "Pending Zama BSC Mainnet launch", status: "Mainnet prerequisite" },
 ] as const;

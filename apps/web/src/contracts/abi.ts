@@ -34,6 +34,7 @@ export const CHAIN_97_ADDRESSES = {
   BNB_FHEVM_EXECUTOR: "0x24f6bBCd97E2FE90E43cb9C32B89A9828d8Ece08",
   BNB_KMS_VERIFIER: "0x1F7CAD0c05fDED5F988683AdfDB4F242b310cdcB",
   BNB_HCU_LIMIT: "0x7bDfa66E82659de3e47C6bc69E97B82f7142441E",
+  ConfidentialTokenWrappersRegistry: "0x84c5B9669b1BA109D31096c64AFEF1473Ac4Db43",
   RPC_URL: "https://data-seed-prebsc-1-s1.bnbchain.org:8545",
   FALLBACK_RPC_URL: "https://bsc-testnet-rpc.publicnode.com",
   EXPLORER_URL: "https://testnet.bscscan.com",
@@ -351,6 +352,60 @@ export const ACL_HOST_ABI = [
       { name: "handle", type: "bytes32" },
       { name: "account", type: "address" },
     ],
+    outputs: [{ name: "", type: "bool" }],
+  },
+  {
+    type: "function",
+    name: "delegateForUserDecryption",
+    stateMutability: "nonpayable",
+    inputs: [
+      { name: "delegate", type: "address" },
+      { name: "contractAddress", type: "address" },
+      { name: "expirationDate", type: "uint64" },
+    ],
+    outputs: [],
+  },
+  {
+    type: "function",
+    name: "revokeDelegationForUserDecryption",
+    stateMutability: "nonpayable",
+    inputs: [
+      { name: "delegate", type: "address" },
+      { name: "contractAddress", type: "address" },
+    ],
+    outputs: [],
+  },
+  {
+    type: "function",
+    name: "getUserDecryptionDelegationExpirationDate",
+    stateMutability: "view",
+    inputs: [
+      { name: "delegator", type: "address" },
+      { name: "delegate", type: "address" },
+      { name: "contractAddress", type: "address" },
+    ],
+    outputs: [{ name: "", type: "uint64" }],
+  },
+  {
+    type: "function",
+    name: "isHandleDelegatedForUserDecryption",
+    stateMutability: "view",
+    inputs: [
+      { name: "delegator", type: "address" },
+      { name: "delegate", type: "address" },
+      { name: "contractAddress", type: "address" },
+      { name: "handle", type: "bytes32" },
+    ],
+    outputs: [{ name: "", type: "bool" }],
+  },
+] as const;
+
+export const WRAPPER_REGISTRY_ABI = [
+  {
+    type: "function",
+    name: "isConfidentialTokenValid",
+    stateMutability: "view",
+    inputs: [{ name: "confidentialToken", type: "address" }],
     outputs: [{ name: "", type: "bool" }],
   },
 ] as const;

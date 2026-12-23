@@ -1,0 +1,89 @@
+name: Callbook Exchange CI
+
+on:
+  push:
+    branches: [main, v2]
+  pull_request:
+    branches: [main, v2]
+
+jobs:
+  contracts:
+    name: Contracts (Foundry FHEVM + HCU + Invariants + fhEVM Lint)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: contracts
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: contracts/package-lock.json
+
+      - name: Install FHEVM Solidity & Forge npm dependencies
+        run: npm ci --legacy-peer-deps
+
+      - name: Install Foundry
+        uses: foundry-rs/foundry-toolchain@v1
+
+      - name: Run Foundry unit, 24-batch conservation, fuzz, HCU & invariant suites
+        run: forge test --no-match-contract ForkTest -vv
+
+      - name: Run fhEVM static security lint
+        run: node script/fhevm-lint.mjs src
+
+  keeper:
+    name: Autonomous Keeper (Typecheck, Unit Tests & Sim Dry-Run)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: keeper
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: keeper/package-lock.json
+
+      - name: Install keeper dependencies
+        run: npm ci
+
+      - name: TypeScript typecheck
+        run: npm run typecheck
+
+      - name: Run keeper unit & state-machine tests
+        run: npm test
+
+      - name: Run deterministic simulation dry-run (<128 MB RSS)
+        run: npm run sim
+
+  web:
+    name: Web Terminal (Typecheck, Vitest & Production Vite Build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: apps/web/package-lock.json
+
+      - name: Install web dependencies
+        run: npm ci
+
+      - name: TypeScript typecheck
+        run: npm run typecheck
+
+      - name: Run Vitest verification suite
+        run: npm test
+
+      - name: Build production bundle & verify asset size (<25 MiB)
+        run: npm run build

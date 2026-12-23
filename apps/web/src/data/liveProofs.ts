@@ -22,7 +22,7 @@ export interface LiveKeeperActionProof {
 }
 
 export interface LiveScenarioBatchProof {
-  id: "A" | "B" | "C" | "E";
+  id: "A" | "B" | "C" | "E" | "F";
   name: string;
   batchId: number;
   ladderId: Hex;
@@ -104,6 +104,25 @@ export interface LiveDisclosureProof {
   };
 }
 
+export interface LiveRevocableDelegationProof {
+  name: string;
+  aclContract: Address;
+  tokenContract: Address;
+  delegator: Address;
+  delegate: Address;
+  balanceHandleChecked: Hex;
+  delegateTx: Hex;
+  delegateBlockNumber: number;
+  delegateGasUsed: string;
+  expirationAfterDelegate: number;
+  isHandleDelegatedAfterGrant: boolean;
+  revokeTx: Hex;
+  revokeBlockNumber: number;
+  revokeGasUsed: string;
+  expirationAfterRevoke: number;
+  isHandleDelegatedAfterRevoke: boolean;
+}
+
 export interface LiveChain97ProofBundle {
   generatedAt: string;
   chainId: number;
@@ -111,11 +130,13 @@ export interface LiveChain97ProofBundle {
   cwBnbAddress: Address;
   cUsdcAddress: Address;
   aclHostAddress: Address;
+  wrapperRegistryAddress: Address;
   relayerUrl: string;
   /**
    * Total demo orders submitted by our disclosed 6 testnet demo wallets across
-   * all verification runs (including pre-run Batch #2 orders #0-#1 and instant-MM backfill),
-   * so the External Testnet Orders counter never miscounts demo orders as external.
+   * all verification runs (including pre-run Batch #2 orders #0-#1, instant-MM backfill,
+   * and Batch #11 18-order multi-tick stress test), so the External Testnet Orders counter
+   * never miscounts demo orders as external.
    */
   totalDisclosedDemoOrders: number;
   demoParticipantsDisclosure: {
@@ -128,17 +149,19 @@ export interface LiveChain97ProofBundle {
   };
   batches: LiveScenarioBatchProof[];
   disclosure: LiveDisclosureProof | null;
+  revocableDelegation: LiveRevocableDelegationProof | null;
 }
 
 export const LIVE_CHAIN_97_PROOFS: LiveChain97ProofBundle = {
-  generatedAt: "2026-12-19T11:01:22.540Z",
+  generatedAt: "2026-12-23T15:39:39.110Z",
   chainId: 97,
   marketAddress: "0xD0D4DEa970Ff4a908A964d094aCf84D79840301E",
   cwBnbAddress: "0xA4F5dD56813f1AC0d1382cFBB8f298714e2031D4",
   cUsdcAddress: "0xbD875FBC6048461f703691793049Da082CeF9e78",
   aclHostAddress: "0x9Adac873Ae2f737AF011f0778305Cff0B220ac36",
+  wrapperRegistryAddress: "0x84c5B9669b1BA109D31096c64AFEF1473Ac4Db43",
   relayerUrl: "https://relayer.testnet.zama.org",
-  totalDisclosedDemoOrders: 22,
+  totalDisclosedDemoOrders: 40,
   demoParticipantsDisclosure: {
     note: "All orders in these verification batches were submitted by 6 explicitly disclosed, side-separated testnet demo wallets (3 buyers, 3 sellers) to verify live FHE clearing, Relayer v2 KMS signature verification, zero-dust rationing, fast-cancel, and viewer ACL on BSC Testnet.",
     keeper: "0xDb3908dc34a6922300076C40511F9321aB883D57",
@@ -711,6 +734,71 @@ export const LIVE_CHAIN_97_PROOFS: LiveChain97ProofBundle = {
         },
       ],
     },
+    {
+      id: "F",
+      name: "18-Order Multi-Tick Multi-Chunk Stress Test (O(1) 6-Step Clearing)",
+      batchId: 11,
+      ladderId: "0x07eb789fbe727abfe4d452286478a2d94db950e020761ca939d84f55336fdb32",
+      closeAt: 1798040225,
+      clearingPrice: 603,
+      finalState: 5,
+      rollTx: "0x459bceed2608d8eaff99a2e30dcf03cbcc635130e83485600909cee4fa092041",
+      orderSourceLabel: "18 orders across 6 explicitly disclosed demo wallets (9 bids L17–L19, 9 asks L15–L17)",
+      externalDecryptSummary:
+        "All 18 encrypted orders had identical 484-byte calldata. Autonomous 90.4 MB RSS keeper executed O(1) 6 clearSteps + Relayer v2 KMS settle (k*=17 $603, T=220, buyers rationed 55/120 at marginal L17) + 7 HCU-safe multi-chunk claims ([6,3] full sells + [2,2,2,2,1] rationed buys).",
+      orders: [
+        { label: "demo-buyer-2", owner: "0x665f574c0FdcdF76095fA80184E68AbEc2cf6ed0", side: "buy", lots: 25, limitLevel: 19, limitPrice: 609, orderId: 23, txHash: "0x44809e91be13d6e719f419c6c5202d0d1bd72b6b990c4e149d74564018a0af7b", blockNumber: 150176793, gasUsed: "5855874", encryptMs: 4198 },
+        { label: "demo-seller-2", owner: "0x8145d89A6bae021D746676c8a91717F880164671", side: "sell", lots: 30, limitLevel: 15, limitPrice: 597, orderId: 24, txHash: "0x82fba3ca8cf7c073ec7a46c7914cdaad50c3a655f2895c7e9d7bbbd0b72fedb8", blockNumber: 150176793, gasUsed: "4666614", encryptMs: 4071 },
+        { label: "demo-buyer-1", owner: "0x534DCb2C226949B4E97b2e89de4cF26CB30581a1", side: "buy", lots: 30, limitLevel: 19, limitPrice: 609, orderId: 25, txHash: "0x8eab3363ee81cd64b9346ba8af2825a33f79b16a842956f05714c4e5da4558d6", blockNumber: 150176793, gasUsed: "5980209", encryptMs: 15367 },
+        { label: "demo-seller-3", owner: "0xDFCE3eE19AF68F928277E9322A9b360A621bA663", side: "sell", lots: 20, limitLevel: 15, limitPrice: 597, orderId: 26, txHash: "0x0efbe3334600738536454b85492f0071b2a3ccd4d35bdab474f2567b583125f0", blockNumber: 150176793, gasUsed: "4790930", encryptMs: 4016 },
+        { label: "demo-seller-1", owner: "0xfEef636626cB6446d4a158aDD3F938bA61Ae6F80", side: "sell", lots: 25, limitLevel: 15, limitPrice: 597, orderId: 27, txHash: "0x6bec0b8b17d00d636389200d0f466c6ccb3e1203c85af2362ce579963208a3bc", blockNumber: 150176793, gasUsed: "4790942", encryptMs: 4379 },
+        { label: "demo-buyer-3", owner: "0x2036d71836c517C7Ad9E37EBDFdd0252093a905D", side: "buy", lots: 20, limitLevel: 19, limitPrice: 609, orderId: 28, txHash: "0x9699193de5306d61cfb06dd0427e58187f2b3ffe947d9db4f9c39a68b341c792", blockNumber: 150176793, gasUsed: "5980209", encryptMs: 5070 },
+        { label: "demo-seller-1", owner: "0xfEef636626cB6446d4a158aDD3F938bA61Ae6F80", side: "sell", lots: 25, limitLevel: 16, limitPrice: 600, orderId: 29, txHash: "0x2de53dd2391e780b474a50b1d09b15bf215f569094c930def0600b7261f86148", blockNumber: 150176796, gasUsed: "4790946", encryptMs: 5092 },
+        { label: "demo-buyer-2", owner: "0x665f574c0FdcdF76095fA80184E68AbEc2cf6ed0", side: "buy", lots: 30, limitLevel: 18, limitPrice: 606, orderId: 30, txHash: "0x74e2b4fa18a583f4dc4e9bf8856433ae86e394cf74a3b89ced034ae14671f225", blockNumber: 150176796, gasUsed: "5980185", encryptMs: 4604 },
+        { label: "demo-seller-2", owner: "0x8145d89A6bae021D746676c8a91717F880164671", side: "sell", lots: 20, limitLevel: 16, limitPrice: 600, orderId: 31, txHash: "0xc1f42e8bc16f446a731be0a4778930d8c7a0ae4c623fc0d0c9202c127728a2e7", blockNumber: 150176796, gasUsed: "4790942", encryptMs: 4206 },
+        { label: "demo-seller-3", owner: "0xDFCE3eE19AF68F928277E9322A9b360A621bA663", side: "sell", lots: 25, limitLevel: 16, limitPrice: 600, orderId: 32, txHash: "0x7a7666cd9dae590c783d30eb355d4e9e34ea905834d5e65109a2c0b0b51574c7", blockNumber: 150176796, gasUsed: "4790942", encryptMs: 4127 },
+        { label: "demo-buyer-1", owner: "0x534DCb2C226949B4E97b2e89de4cF26CB30581a1", side: "buy", lots: 25, limitLevel: 18, limitPrice: 606, orderId: 33, txHash: "0x1122f805a8dc4ecdc5da5dd0c16c51c1fba9379476f12318d80c39e95eb5d3d1", blockNumber: 150176796, gasUsed: "5980209", encryptMs: 4843 },
+        { label: "demo-buyer-3", owner: "0x2036d71836c517C7Ad9E37EBDFdd0252093a905D", side: "buy", lots: 35, limitLevel: 18, limitPrice: 606, orderId: 34, txHash: "0x8d48fc2e2e974f2e45149daadc17d6fa2b106ee222b457c67745ecf624231243", blockNumber: 150176805, gasUsed: "5980189", encryptMs: 4611 },
+        { label: "demo-seller-3", owner: "0xDFCE3eE19AF68F928277E9322A9b360A621bA663", side: "sell", lots: 30, limitLevel: 17, limitPrice: 603, orderId: 35, txHash: "0x8ab062d3746f8217d67464b534cdfc91bd0ca1faf6c9951e1a93b272ce5abbe4", blockNumber: 150176806, gasUsed: "4790946", encryptMs: 4301 },
+        { label: "demo-seller-1", owner: "0xfEef636626cB6446d4a158aDD3F938bA61Ae6F80", side: "sell", lots: 20, limitLevel: 17, limitPrice: 603, orderId: 36, txHash: "0xe3aace27c220bb377a9da15dd52ffd8c682739c1f47934ace1ae43aaaa650f98", blockNumber: 150176806, gasUsed: "4790954", encryptMs: 4251 },
+        { label: "demo-buyer-2", owner: "0x665f574c0FdcdF76095fA80184E68AbEc2cf6ed0", side: "buy", lots: 40, limitLevel: 17, limitPrice: 603, orderId: 37, txHash: "0x9b82d03c9e1a4dd4a7dfedc3bb15ae10c4f09854de0d663ddd03d2b610d7a2eb", blockNumber: 150176806, gasUsed: "5980209", encryptMs: 5276 },
+        { label: "demo-buyer-1", owner: "0x534DCb2C226949B4E97b2e89de4cF26CB30581a1", side: "buy", lots: 35, limitLevel: 17, limitPrice: 603, orderId: 38, txHash: "0x71abed23c654b1e622d8514e243a9458fdc976bcba9c0d69f1b5c2333b6522ba", blockNumber: 150176806, gasUsed: "5980209", encryptMs: 4083 },
+        { label: "demo-seller-2", owner: "0x8145d89A6bae021D746676c8a91717F880164671", side: "sell", lots: 25, limitLevel: 17, limitPrice: 603, orderId: 39, txHash: "0x4b27f3aabf827f02db46f8cf49027e2f97352574264a10d6ad34264ac066925a", blockNumber: 150176807, gasUsed: "4790946", encryptMs: 3957 },
+        { label: "demo-buyer-3", owner: "0x2036d71836c517C7Ad9E37EBDFdd0252093a905D", side: "buy", lots: 45, limitLevel: 17, limitPrice: 603, orderId: 40, txHash: "0x2970bc05f35579a4130452fad775c22c7a41622cbab19441ef61250ff47bc064", blockNumber: 150176808, gasUsed: "5980213", encryptMs: 4225 },
+      ],
+      result: {
+        ok: true,
+        k: 17,
+        volume: 220,
+        buyersRationed: true,
+        priority: 165,
+        level: 285,
+      },
+      handles: [
+        "0x8b0d7aef8f9c61fc8da9615e024578dcea571c0159ff00000000000000610000",
+        "0x73fbe4da3f58832887bb5d3aa540a5205f7623e8cdff00000000000000610200",
+        "0x1be3a9ad7a896ef6db3309236e2124d754159750f1ff00000000000000610500",
+        "0x73c3bb2eccce8b68017196dd044e3a7acca7599537ff00000000000000610000",
+        "0xc0b9092c18e8618ec80faf38ffe090d74debd7c410ff00000000000000610500",
+        "0xc53907e804287b40e796e32feab0923ae68b72ddabff00000000000000610500",
+      ],
+      keeperActions: [
+        { kind: "clearStep", txHash: "0xa983be06c4f3c9b3932f18434d8490974c944f5b0d97ee52123b3f9d4bf8ba41" },
+        { kind: "clearStep", txHash: "0x79b2636a65eb4efa59290e86e2721dbcedb57998c3dc1abcc90f8860d6363749" },
+        { kind: "clearStep", txHash: "0x4e13099cda6314091effcca214e897d52c10527e8c9bac8dc96060a2327733b1" },
+        { kind: "clearStep", txHash: "0x998351620775da624d599fa4328e55b6c1070cde17bde06d134041de46dc609c" },
+        { kind: "clearStep", txHash: "0x131b455fb4d3119271f559cdd31b64dec6b92f59ba52a6f651f5bd9a92e33c11" },
+        { kind: "clearStep", txHash: "0x6c88118beff478ae8042dd982dc32eb6455359286845144c0afa3ce8d2581d6e" },
+        { kind: "settle", txHash: "0xc94acaea8e0317dae4758dc8e6741ce1f64d5a54781a7ea979832873e28fad5a" },
+        { kind: "claim", txHash: "0xb9ac0ab57e68f8c8f3fdf5b9c6595e36f272ae14a28e9e014fb9b0f844c8a289", orderIds: [24, 26, 27, 29, 31, 32] },
+        { kind: "claim", txHash: "0x9316a9893c5863473dce1b6718df0ed6464f4bcc595dca205a554162587cbab0", orderIds: [35, 36, 39] },
+        { kind: "claim", txHash: "0x41de568b6a2926281f57949018ba194112fcf49d3ee309318769f496b0ad07ee", orderIds: [23, 25] },
+        { kind: "claim", txHash: "0x82c36017945687fd492e99185d93105442205e58a32222f5d9917911e89da024", orderIds: [28, 30] },
+        { kind: "claim", txHash: "0xed35c18ed4a8f14ea3930bc834d05f9db7e61206835e88cdda23beedf7a5e055", orderIds: [33, 34] },
+        { kind: "claim", txHash: "0x2564db37a169e2554a071a2cd44106df213e551ce91391cda24c2a7ca9c86f9b", orderIds: [37, 38] },
+        { kind: "claim", txHash: "0xa26d972f47c7d2749a4a1425997ca3bff33a40ca9984e755c567ce5cf12dd024", orderIds: [40] },
+      ],
+    },
   ],
   disclosure: {
     name: "Selective Disclosure (disclose + BNB_ACL_HOST + Live userDecrypt)",
@@ -771,5 +859,23 @@ export const LIVE_CHAIN_97_PROOFS: LiveChain97ProofBundle = {
       totalSavingsRawUsdc: 900,
       improvementPct: 1.47,
     },
+  },
+  revocableDelegation: {
+    name: "Revocable Time-Bounded IACL Delegation Lifecycle (BNB_ACL_HOST)",
+    aclContract: "0x9Adac873Ae2f737AF011f0778305Cff0B220ac36",
+    tokenContract: "0xbD875FBC6048461f703691793049Da082CeF9e78",
+    delegator: "0x534DCb2C226949B4E97b2e89de4cF26CB30581a1",
+    delegate: "0x9bF4dFD9e838490901dC9c74ACD3e66b8955Ef29",
+    balanceHandleChecked: "0x9abbbf24db483c4d007de43b08c407c903a2aa58bbff00000000000000610500",
+    delegateTx: "0xe905c6146cbc35e211f260e6daa0c3bb2b4e58bf245b17cfeae8191f4eed7126",
+    delegateBlockNumber: 150176567,
+    delegateGasUsed: "55667",
+    expirationAfterDelegate: 1798126465,
+    isHandleDelegatedAfterGrant: true,
+    revokeTx: "0x552d63194271d8edee97432b727c650612752d8662afb541123885ec7296884d",
+    revokeBlockNumber: 150176571,
+    revokeGasUsed: "37923",
+    expirationAfterRevoke: 0,
+    isHandleDelegatedAfterRevoke: false,
   },
 };
