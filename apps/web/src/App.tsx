@@ -21,7 +21,7 @@ import {
 import { isAddress } from "viem";
 
 const GITHUB_REPO_URL = "https://github.com/sidecoo/callbook-exchange";
-const DEMO_VIDEO_URL = "https://youtu.be/fMBtCk4GiIw";
+const DEMO_VIDEO_URL = "https://youtu.be/VRZhWmKpqRs";
 
 type TabId = "liveproofs" | "desk" | "proof" | "lab" | "visibility";
 

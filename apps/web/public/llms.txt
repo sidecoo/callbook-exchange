@@ -4,6 +4,7 @@
 - Team: sidecoo (https://sidecoo.com · Binance Wallet Official Agent ID #8 / Pioneer #3)
 - Web Terminal (static, zero backend): https://callbook.sidecoo.com
 - Agent Skill Instructions: https://callbook.sidecoo.com/skill.md
+- Demo Video: https://youtu.be/VRZhWmKpqRs
 - Source Code: https://github.com/sidecoo/callbook-exchange
 - Network: BSC Testnet (chainId 97)
 - TwoSidedMarket (cWBNB/cUSDCMock): 0xD0D4DEa970Ff4a908A964d094aCf84D79840301E
