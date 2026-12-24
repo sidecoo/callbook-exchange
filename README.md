@@ -6,7 +6,7 @@
 - **Team Identity**: [`sidecoo`](https://sidecoo.com) — Binance Wallet Official Agent ID **#8** · Pioneer **#3** (`sidecoo.ai`)
 - **Agent / Auditor Skill Docs**: [`/skill.md`](https://callbook.sidecoo.com/skill.md) · [`/llms.txt`](https://callbook.sidecoo.com/llms.txt)
 - **Zama Stack & Institutional Compliance Pack**: [`docs/ZAMA_INTEGRATION.md`](docs/ZAMA_INTEGRATION.md) · [`goldsky/pipeline.yaml`](goldsky/pipeline.yaml) · [`.github/workflows/ci.yml`](.github/workflows/ci.yml)
-- **Demo Video**: [https://youtu.be/FtN7VjKx--c](https://youtu.be/FtN7VjKx--c) (1:22)
+- **Demo Video**: [https://youtu.be/fMBtCk4GiIw](https://youtu.be/fMBtCk4GiIw) (1:50 · silent keynote edition, zero AI voiceover)
 - **GitHub Repository**: [https://github.com/sidecoo/callbook-exchange](https://github.com/sidecoo/callbook-exchange)
 - **License**: [MIT License](LICENSE)
 
