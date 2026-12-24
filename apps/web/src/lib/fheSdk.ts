@@ -16,6 +16,37 @@ export interface DecodedBatchTuple {
   level: number;
 }
 
+export interface DecryptRetryProgress {
+  attempt: number;
+  retryNumber: number;
+  maxRetries: number;
+  elapsedMs: number;
+  elapsedSec: number;
+  nextDelayMs: number;
+  reason: string;
+  message: string;
+}
+
+export interface DecryptRetryOptions {
+  onProgress?: (progress: DecryptRetryProgress) => void;
+  maxTotalMs?: number;
+  perAttemptTimeoutMs?: number;
+  backoffMs?: readonly number[];
+  sleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
+  signal?: AbortSignal;
+}
+
+export const DEFAULT_DECRYPT_MAX_TOTAL_MS = 360_000; // 6 minutes total budget
+export const DEFAULT_DECRYPT_ATTEMPT_TIMEOUT_MS = 45_000;
+export const DEFAULT_DECRYPT_BACKOFF_MS: readonly number[] = [
+  5_000,
+  10_000,
+  15_000,
+  25_000,
+  35_000,
+  45_000,
+];
+
 export interface BrowserFheSession {
   sdkVersion: string;
   chainId: number;
@@ -34,17 +65,23 @@ export interface BrowserFheSession {
     inputProof: Hex;
     encryptMs: number;
   }>;
-  publicDecrypt(handles: readonly Hex[]): Promise<{
+  publicDecrypt(
+    handles: readonly Hex[],
+    options?: DecryptRetryOptions,
+  ): Promise<{
     cleartexts: Hex;
     proof: Hex;
     decryptMs: number;
+    attempts: number;
     decoded?: DecodedBatchTuple;
   }>;
   userDecryptHandles(
     pairs: readonly { encryptedValue: Hex; contractAddress: Address }[],
+    options?: DecryptRetryOptions,
   ): Promise<{
     values: Record<string, bigint | boolean | null>;
     decryptMs: number;
+    attempts: number;
   }>;
   clearPermits(): Promise<void>;
   dispose(): void;
@@ -163,6 +200,207 @@ function unwrapClearValue(raw: unknown): bigint | boolean | null {
   return null;
 }
 
+function collectErrorSignals(err: unknown): {
+  text: string;
+  statuses: number[];
+  codes: Array<string | number>;
+} {
+  const parts: string[] = [];
+  const statuses: number[] = [];
+  const codes: Array<string | number> = [];
+  const seen = new Set<unknown>();
+  let cur: unknown = err;
+
+  while (cur !== null && cur !== undefined && !seen.has(cur) && seen.size < 8) {
+    seen.add(cur);
+    if (typeof cur === "string") {
+      parts.push(cur);
+      break;
+    }
+    if (typeof cur !== "object") {
+      parts.push(String(cur));
+      break;
+    }
+    const obj = cur as Record<string, unknown>;
+    if (typeof obj.name === "string") parts.push(obj.name);
+    if (typeof obj.message === "string") parts.push(obj.message);
+    if (typeof obj.shortMessage === "string") parts.push(obj.shortMessage);
+    if (typeof obj.details === "string") parts.push(obj.details);
+    if (typeof obj.status === "number") statuses.push(obj.status);
+    if (typeof obj.statusCode === "number") statuses.push(obj.statusCode);
+    if (typeof obj.code === "number" || typeof obj.code === "string") codes.push(obj.code);
+    const resp = obj.response as Record<string, unknown> | undefined;
+    if (resp && typeof resp.status === "number") statuses.push(resp.status);
+    cur = obj.cause;
+  }
+
+  return { text: parts.join(" | "), statuses, codes };
+}
+
+const NON_RETRYABLE_STATUS_SET = new Set([400, 401, 403, 422]);
+const NON_RETRYABLE_CODE_SET = new Set<string | number>([4001, "4001", "ACTION_REJECTED", "ERR_UNAUTHORIZED", "ERR_FORBIDDEN"]);
+const NON_RETRYABLE_MSG_RE =
+  /not\s*entitled|notentitled|persistallowed|acl\b|unauthorized|forbidden|permission\s*denied|access\s*denied|not\s*allowed|user\s*rejected|user\s*denied|rejected\s*the\s*request|cancelled\s*by\s*user|canceled\s*by\s*user|invalid\s*(permit|signature|handle|address|ciphertext|argument)|malformed|bad\s*request|\bhttp\s*(400|401|403)\b|\bstatus\s*(400|401|403)\b|\b(401|403)\s*(unauthorized|forbidden)\b/i;
+
+const TRANSIENT_STATUS_SET = new Set([404, 408, 425, 429, 500, 502, 503, 504]);
+const TRANSIENT_MSG_RE =
+  /timeout|timed\s*out|etimedout|econnreset|econnrefused|coprocessor|gateway|relayer|not\s*ready|not\s*found|pending|syncing|in\s*progress|processing|temporarily\s*unavailable|service\s*unavailable|bad\s*gateway|rate\s*limit|too\s*many\s*requests|failed\s*to\s*fetch|network\s*error|fetch\s*failed|\b(404|408|425|429|500|502|503|504)\b/i;
+
+/**
+ * Classifies errors that MUST fail fast immediately without ever retrying
+ * (ACL/permission/entitlement failures, 401/403 authorization errors, user wallet rejections,
+ * malformed inputs, or explicit caller aborts).
+ */
+export function isNonRetryableDecryptError(err: unknown): boolean {
+  const { text, statuses, codes } = collectErrorSignals(err);
+  if (statuses.some((s) => NON_RETRYABLE_STATUS_SET.has(s))) return true;
+  if (codes.some((c) => NON_RETRYABLE_CODE_SET.has(c))) return true;
+  return NON_RETRYABLE_MSG_RE.test(text);
+}
+
+/**
+ * Classifies transient Zama testnet coprocessor / gateway lag errors eligible for bounded retry.
+ */
+export function isTransientDecryptError(err: unknown): boolean {
+  if (isNonRetryableDecryptError(err)) return false;
+  const { text, statuses } = collectErrorSignals(err);
+  if (statuses.some((s) => TRANSIENT_STATUS_SET.has(s))) return true;
+  return TRANSIENT_MSG_RE.test(text);
+}
+
+function defaultSleep(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(new Error("Decryption cancelled."));
+      return;
+    }
+    const timer = globalThis.setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      globalThis.clearTimeout(timer);
+      reject(new Error("Decryption cancelled."));
+    };
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
+}
+
+async function runWithAttemptTimeout<T>(
+  operation: (timeoutMs: number) => Promise<T>,
+  timeoutMs: number,
+  signal?: AbortSignal,
+): Promise<T> {
+  if (signal?.aborted) {
+    throw new Error("Decryption cancelled.");
+  }
+  return await new Promise<T>((resolve, reject) => {
+    let settled = false;
+    const finish = (fn: () => void) => {
+      if (settled) return;
+      settled = true;
+      globalThis.clearTimeout(timer);
+      signal?.removeEventListener("abort", onAbort);
+      fn();
+    };
+    const onAbort = () => finish(() => reject(new Error("Decryption cancelled.")));
+    const timer = globalThis.setTimeout(() => {
+      finish(() =>
+        reject(new Error(`Zama testnet coprocessor request timed out after ${Math.round(timeoutMs / 1000)}s.`)),
+      );
+    }, timeoutMs);
+    signal?.addEventListener("abort", onAbort, { once: true });
+
+    operation(timeoutMs).then(
+      (val) => finish(() => resolve(val)),
+      (err) => finish(() => reject(err)),
+    );
+  });
+}
+
+/**
+ * Executes a Zama KMS/relayer decrypt call with bounded progressive backoff up to 6 minutes total.
+ * - Immediately fails fast on ACL/permission/NotEntitled/401/403/user-rejection errors (zero retries).
+ * - Retries transient coprocessor lag, 404/425/503/504 gateway responses, and attempt timeouts.
+ * - Emits plain-language progress callbacks so the UI can explain testnet coprocessor lag cleanly.
+ */
+export async function runDecryptWithRetry<T>(
+  operation: (attemptTimeoutMs: number) => Promise<T>,
+  options?: DecryptRetryOptions,
+): Promise<{ result: T; attempts: number; elapsedMs: number }> {
+  const maxTotalMs = options?.maxTotalMs ?? DEFAULT_DECRYPT_MAX_TOTAL_MS;
+  const perAttemptTimeoutMs = options?.perAttemptTimeoutMs ?? DEFAULT_DECRYPT_ATTEMPT_TIMEOUT_MS;
+  const backoffSchedule = options?.backoffMs ?? DEFAULT_DECRYPT_BACKOFF_MS;
+  const maxRetries = backoffSchedule.length;
+  const sleepFn = options?.sleep ?? defaultSleep;
+  const signal = options?.signal;
+  const startedAt = performance.now();
+
+  let attempt = 0;
+  let lastError: unknown = null;
+
+  while (attempt <= maxRetries) {
+    if (signal?.aborted) {
+      throw new Error("Decryption cancelled.");
+    }
+    const elapsedBefore = Math.round(performance.now() - startedAt);
+    const remainingForAttempt = maxTotalMs - elapsedBefore;
+    if (attempt > 0 && remainingForAttempt <= 0) {
+      break;
+    }
+    const attemptTimeout = Math.max(1_000, Math.min(perAttemptTimeoutMs, remainingForAttempt));
+    attempt += 1;
+
+    try {
+      const result = await runWithAttemptTimeout(operation, attemptTimeout, signal);
+      return {
+        result,
+        attempts: attempt,
+        elapsedMs: Math.round(performance.now() - startedAt),
+      };
+    } catch (err) {
+      lastError = err;
+      if (signal?.aborted || isNonRetryableDecryptError(err) || !isTransientDecryptError(err)) {
+        throw err;
+      }
+
+      const retryNumber = attempt; // 1..maxRetries
+      const elapsedMs = Math.round(performance.now() - startedAt);
+      const remainingMs = maxTotalMs - elapsedMs;
+      if (retryNumber > maxRetries || remainingMs <= 1_000) {
+        break;
+      }
+
+      const rawDelay = backoffSchedule[retryNumber - 1] ?? backoffSchedule[backoffSchedule.length - 1];
+      const nextDelayMs = Math.min(rawDelay, Math.max(0, remainingMs - 1_000));
+      const elapsedSec = Math.round(elapsedMs / 1000);
+      const reason = err instanceof Error ? err.message : "Transient coprocessor lag";
+      const message = `Waiting for Zama testnet coprocessor... retry ${retryNumber}/${maxRetries}, elapsed ${elapsedSec}s`;
+
+      options?.onProgress?.({
+        attempt,
+        retryNumber,
+        maxRetries,
+        elapsedMs,
+        elapsedSec,
+        nextDelayMs,
+        reason,
+        message,
+      });
+
+      if (nextDelayMs > 0) {
+        await sleepFn(nextDelayMs, signal);
+      }
+    }
+  }
+
+  const totalElapsedSec = Math.round((performance.now() - startedAt) / 1000);
+  const detail = lastError instanceof Error ? lastError.message : "Zama testnet coprocessor did not respond in time";
+  throw new Error(
+    `Zama testnet coprocessor timed out after ${attempt} attempt(s) (${totalElapsedSec}s elapsed): ${detail}`,
+  );
+}
+
 /**
  * Zero-wallet, lightweight live KMS public-decryption verifier.
  * Skips the ~4.6 MB FHE encryption key download because decryptPublicValues() only
@@ -170,12 +408,13 @@ function unwrapClearValue(raw: unknown): bigint | boolean | null {
  */
 export async function verifyBatchPublicDecrypt(
   handles: readonly Hex[],
-  options?: { rpcUrl?: string; relayerUrl?: string },
+  options?: { rpcUrl?: string; relayerUrl?: string } & DecryptRetryOptions,
 ): Promise<{
   cleartexts: Hex;
   proof: Hex;
   decoded: DecodedBatchTuple;
   decryptMs: number;
+  attempts: number;
 }> {
   if (handles.length !== 6) {
     throw new Error(`Expected 6 published batch handles, received ${handles.length}.`);
@@ -193,17 +432,21 @@ export async function verifyBatchPublicDecrypt(
   const relayerUrl = options?.relayerUrl?.trim() || bscTestnetFhe.relayerUrl;
   const fheChain = { ...bscTestnetFhe, network: rpcUrl, relayerUrl };
   const publicClient = getPublicTestnetClient(rpcUrl);
+  const attemptTimeout = options?.perAttemptTimeoutMs ?? DEFAULT_DECRYPT_ATTEMPT_TIMEOUT_MS;
 
   const sdk = new ZamaSDK(
     createConfig({
       chains: [fheChain],
       provider: new ViemProvider({ publicClient }),
-      relayers: { [fheChain.id]: web({ timeout: 60_000 }) },
+      relayers: { [fheChain.id]: web({ timeout: Math.max(attemptTimeout, 60_000) }) },
     }),
   );
 
   try {
-    const res = await sdk.decryption.decryptPublicValues([...handles], { timeout: 60_000 });
+    const { result: res, attempts } = await runDecryptWithRetry(
+      (timeoutMs) => sdk.decryption.decryptPublicValues([...handles], { timeout: timeoutMs }),
+      options,
+    );
     const decryptMs = Math.round(performance.now() - t0);
     if (!NON_EMPTY_HEX_RE.test(res.abiEncodedClearValues) || !NON_EMPTY_HEX_RE.test(res.decryptionProof)) {
       throw new Error("Zama relayer returned incomplete public decryption proof.");
@@ -217,6 +460,7 @@ export async function verifyBatchPublicDecrypt(
       proof: res.decryptionProof,
       decoded,
       decryptMs,
+      attempts,
     };
   } finally {
     sdk.dispose();
@@ -412,12 +656,15 @@ export async function initializeBrowserZamaSdk(options?: {
         encryptMs,
       };
     },
-    async publicDecrypt(handles) {
+    async publicDecrypt(handles, retryOptions) {
       if (handles.length === 0) {
         throw new Error("No public decryption handles found for this batch.");
       }
       const t0 = performance.now();
-      const res = await activeSdk.decryption.decryptPublicValues([...handles], { timeout: 60_000 });
+      const { result: res, attempts } = await runDecryptWithRetry(
+        (timeoutMs) => activeSdk.decryption.decryptPublicValues([...handles], { timeout: timeoutMs }),
+        retryOptions,
+      );
       const decryptMs = Math.round(performance.now() - t0);
       if (!NON_EMPTY_HEX_RE.test(res.abiEncodedClearValues) || !NON_EMPTY_HEX_RE.test(res.decryptionProof)) {
         throw new Error("Zama relayer returned incomplete public decryption proof.");
@@ -426,10 +673,11 @@ export async function initializeBrowserZamaSdk(options?: {
         cleartexts: res.abiEncodedClearValues,
         proof: res.decryptionProof,
         decryptMs,
+        attempts,
         decoded: decodeClearedBatchTuple(res.abiEncodedClearValues),
       };
     },
-    async userDecryptHandles(pairs) {
+    async userDecryptHandles(pairs, retryOptions) {
       if (!signerAddress) {
         throw new Error("Connect a BSC Testnet wallet and re-initialize @zama-fhe/sdk before user decryption.");
       }
@@ -443,15 +691,18 @@ export async function initializeBrowserZamaSdk(options?: {
         }
       }
       if (nonZeroPairs.length === 0) {
-        return { values, decryptMs: 0 };
+        return { values, decryptMs: 0, attempts: 0 };
       }
       const t0 = performance.now();
-      const clearMap = await activeSdk.decryption.decryptValues(nonZeroPairs, { timeout: 60_000 });
+      const { result: clearMap, attempts } = await runDecryptWithRetry(
+        (timeoutMs) => activeSdk.decryption.decryptValues(nonZeroPairs, { timeout: timeoutMs }),
+        retryOptions,
+      );
       const decryptMs = Math.round(performance.now() - t0);
       for (const p of nonZeroPairs) {
         values[p.encryptedValue] = unwrapClearValue(clearMap[p.encryptedValue]);
       }
-      return { values, decryptMs };
+      return { values, decryptMs, attempts };
     },
     async clearPermits() {
       await activeSdk.permits.clear();

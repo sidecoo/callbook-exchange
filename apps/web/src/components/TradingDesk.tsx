@@ -555,7 +555,12 @@ export function TradingDesk({
         try {
           pushLog(`[Chain 97] Reading 6 public handles for Batch #${batchId} and requesting KMS proof...`);
           const batchHandles = await readLiveBatchHandles(marketAddr, batchId);
-          const decrypted = await fheSession.publicDecrypt(batchHandles);
+          const decrypted = await fheSession.publicDecrypt(batchHandles, {
+            onProgress: (p) => {
+              setDecryptNotice(p.message);
+              pushLog(`[Chain 97] ${p.message}`);
+            },
+          });
           const tx = buildSettleTx(marketAddr, batchId, decrypted.cleartexts, decrypted.proof);
           const hash = await sendPreparedTransaction(session.address, tx);
           pushLog(
@@ -887,10 +892,18 @@ export function TradingDesk({
     setDecryptNotice("Requesting 0-gas EIP-712 UserDecrypt permit (1-day TTL) and decrypting cUSDCMock + cWBNB balances...");
     try {
       const handles = await readConfidentialBalanceHandles(cwBnbAddressInput as Address, wallet.address);
-      const { values, decryptMs } = await fheSession.userDecryptHandles([
-        { encryptedValue: handles.cUsdcHandle, contractAddress: CHAIN_97_ADDRESSES.cUSDCMock as Address },
-        { encryptedValue: handles.cWbnbHandle, contractAddress: cwBnbAddressInput as Address },
-      ]);
+      const { values, decryptMs } = await fheSession.userDecryptHandles(
+        [
+          { encryptedValue: handles.cUsdcHandle, contractAddress: CHAIN_97_ADDRESSES.cUSDCMock as Address },
+          { encryptedValue: handles.cWbnbHandle, contractAddress: cwBnbAddressInput as Address },
+        ],
+        {
+          onProgress: (p) => {
+            setDecryptNotice(p.message);
+            pushLog(`[Chain 97] ${p.message}`);
+          },
+        },
+      );
       const cUsdcVal = values[handles.cUsdcHandle];
       const cWbnbVal = values[handles.cWbnbHandle];
       setLiveBalancesClear({
@@ -946,7 +959,12 @@ export function TradingDesk({
       ];
       setDecryptNotice(`Decrypting Order #${orderIdNum} handles via Zama KMS EIP-712 userDecrypt...`);
       const [{ values, decryptMs }, batchFull] = await Promise.all([
-        fheSession.userDecryptHandles(pairs),
+        fheSession.userDecryptHandles(pairs, {
+          onProgress: (p) => {
+            setDecryptNotice(p.message);
+            pushLog(`[Chain 97] ${p.message}`);
+          },
+        }),
         readLiveBatchFull(marketAddr, BigInt(snap.batch)).catch(() => null),
       ]);
 

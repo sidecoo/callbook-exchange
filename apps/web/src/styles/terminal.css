@@ -1150,6 +1150,15 @@ code {
 
   .readiness-table td:nth-child(2)::before { content: "Verified: "; color: var(--bid-green); font-weight: 600; }
   .readiness-table td:nth-child(3)::before { content: "Mainnet Prereq: "; color: var(--accent-gold); font-weight: 600; }
+
+  .boundary-table {
+    --label-2: "Visible On-Chain (Public)";
+    --label-3: "Encrypted (FHE Ciphertext)";
+    --label-4: "Authorized Viewer (disclose / IACL)";
+  }
+  .boundary-table td:nth-child(2)::before { content: var(--label-2) ": "; color: var(--accent-gold); font-weight: 600; }
+  .boundary-table td:nth-child(3)::before { content: var(--label-3) ": "; color: var(--bid-green); font-weight: 600; }
+  .boundary-table td:nth-child(4)::before { content: var(--label-4) ": "; color: var(--accent-blue); font-weight: 600; }
 }
 
 /* HCU Chart */
@@ -1576,4 +1585,157 @@ code {
   display: flex;
   flex-direction: column;
   gap: 12px;
+}
+
+/* Product-First Institutional Hero + Zero-Wallet Sample Encryption */
+.product-hero {
+  background: linear-gradient(155deg, rgba(24, 31, 39, 0.96) 0%, rgba(18, 23, 29, 0.98) 65%, rgba(11, 14, 17, 1) 100%);
+  border-color: var(--border-strong);
+}
+
+.hero-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(340px, 0.95fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.hero-copy-col {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.hero-eyebrow {
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  color: var(--accent-gold);
+}
+
+.hero-title {
+  margin: 0;
+  font-size: clamp(22px, 2.6vw, 31px);
+  line-height: 1.18;
+  letter-spacing: -0.02em;
+  font-weight: 650;
+  color: var(--text-primary);
+  max-width: 28ch;
+}
+
+.hero-lead {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.58;
+  color: var(--text-secondary);
+  max-width: 64ch;
+}
+
+.hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.hero-trust-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--text-muted);
+  padding-top: 6px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.sample-encrypt-card {
+  background: var(--bg-void);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sample-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.sample-card-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-primary);
+  margin-bottom: 2px;
+}
+
+.sample-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sample-inputs-row {
+  display: grid;
+  grid-template-columns: 1fr 1.25fr;
+  gap: 8px;
+}
+
+.sample-encrypt-result {
+  background: var(--bg-panel);
+  border: 1px solid rgba(47, 191, 143, 0.4);
+  border-radius: var(--radius-sm);
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.sample-metrics-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.sample-metrics-row > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sample-metrics-row strong {
+  color: var(--bid-green);
+  font-size: 13px;
+}
+
+.sample-handle-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sample-handle-grid > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+@media (max-width: 1040px) {
+  .hero-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 560px) {
+  .sample-inputs-row,
+  .sample-metrics-row {
+    grid-template-columns: 1fr;
+  }
 }

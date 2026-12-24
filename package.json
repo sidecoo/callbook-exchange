@@ -1,0 +1,19 @@
+{
+  "name": "callbook-exchange",
+  "version": "0.4.0",
+  "private": true,
+  "type": "module",
+  "description": "Admin-free, oracle-free continuous two-sided confidential batch exchange on BNB Smart Chain powered by Zama FHEVM and ERC-7984.",
+  "scripts": {
+    "verify:live": "node scripts/verify-live.mjs",
+    "test:web": "npm --prefix apps/web test",
+    "build:web": "npm --prefix apps/web run build",
+    "test:keeper": "npm --prefix keeper test",
+    "sim:keeper": "npm --prefix keeper run sim",
+    "lint:fhevm": "node contracts/script/fhevm-lint.mjs contracts/src",
+    "test:contracts": "cd contracts && forge test --no-match-contract ForkTest -vv"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  }
+}

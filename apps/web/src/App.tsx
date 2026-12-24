@@ -42,7 +42,8 @@ export function App() {
   const [liveFheSdkStatus, setLiveFheSdkStatus] = useState<LiveFheSdkStatus>("unloaded");
   const [liveFheSdkError, setLiveFheSdkError] = useState<string | null>(null);
   const [fhePreloaded, setFhePreloaded] = useState<boolean>(false);
-  const fheInitPromiseRef = useRef<Promise<void> | null>(null);
+  const fheInitPromiseRef = useRef<Promise<BrowserFheSession | null> | null>(null);
+  const fheSessionRef = useRef<BrowserFheSession | null>(null);
   const tabRefs = useRef<Record<TabId, HTMLButtonElement | null>>({
     desk: null,
     liveproofs: null,
@@ -68,24 +69,27 @@ export function App() {
     const startWarmup = () => {
       if (cancelled || fheInitPromiseRef.current) return;
       setLiveFheSdkStatus("loading");
-      const p = initializeBrowserZamaSdk({ walletAddress: null })
+      const p: Promise<BrowserFheSession | null> = initializeBrowserZamaSdk({ walletAddress: null })
         .then((session) => {
           if (cancelled) {
             session.dispose();
-            return;
+            return null;
           }
           setFheSession((prev) => {
             prev?.dispose();
             return session;
           });
+          fheSessionRef.current = session;
           setFhePreloaded(true);
           setLiveFheSdkStatus("ready");
+          return session;
         })
         .catch(() => {
           if (!cancelled) {
             // Leave cleanly unloaded so manual Initialize button stays available without alarming error banner.
             setLiveFheSdkStatus("unloaded");
           }
+          return null;
         })
         .finally(() => {
           if (fheInitPromiseRef.current === p) {
@@ -114,6 +118,7 @@ export function App() {
   }, []);
 
   useEffect(() => {
+    fheSessionRef.current = fheSession;
     return () => {
       fheSession?.dispose();
     };
@@ -152,6 +157,51 @@ export function App() {
     });
   }, [wallet?.address, wallet?.chainId]);
 
+  const handleEnsureZeroWalletFheSession = async (): Promise<BrowserFheSession> => {
+    if (fheSessionRef.current) {
+      return fheSessionRef.current;
+    }
+    if (fheInitPromiseRef.current) {
+      const preloaded = await fheInitPromiseRef.current.catch(() => null);
+      if (preloaded) return preloaded;
+    }
+    setLiveFheSdkError(null);
+    setLiveFheSdkStatus("loading");
+    const initRun = (async (): Promise<BrowserFheSession | null> => {
+      try {
+        const session = await initializeBrowserZamaSdk({ walletAddress: null });
+        setFheSession((prev) => {
+          prev?.dispose();
+          return session;
+        });
+        fheSessionRef.current = session;
+        setFhePreloaded(true);
+        setLiveFheSdkStatus("ready");
+        return session;
+      } catch (err) {
+        setLiveFheSdkStatus("error");
+        setLiveFheSdkError(
+          err instanceof Error
+            ? err.message
+            : "Failed to initialize @zama-fhe/sdk browser runtime for BSC Testnet (chain 97)."
+        );
+        throw err;
+      }
+    })();
+    fheInitPromiseRef.current = initRun;
+    try {
+      const session = await initRun;
+      if (!session) {
+        throw new Error("Failed to initialize @zama-fhe/sdk browser runtime.");
+      }
+      return session;
+    } finally {
+      if (fheInitPromiseRef.current === initRun) {
+        fheInitPromiseRef.current = null;
+      }
+    }
+  };
+
   const handleInitFheSdk = async (relayerUrl?: string, explicitWallet?: WalletSession | null) => {
     // If background preload is currently running, wait for it to finish cleanly before binding the signer session.
     if (fheInitPromiseRef.current) {
@@ -160,7 +210,7 @@ export function App() {
     setLiveFheSdkError(null);
     setLiveFheSdkStatus("loading");
     const activeWallet = explicitWallet !== undefined ? explicitWallet : wallet;
-    const initRun = (async () => {
+    const initRun = (async (): Promise<BrowserFheSession | null> => {
       try {
         const session = await initializeBrowserZamaSdk({
           relayerUrl,
@@ -170,13 +220,16 @@ export function App() {
           prev?.dispose();
           return session;
         });
+        fheSessionRef.current = session;
         setFhePreloaded(false);
         setLiveFheSdkStatus("ready");
+        return session;
       } catch (err) {
         setFheSession((prev) => {
           prev?.dispose();
           return null;
         });
+        fheSessionRef.current = null;
         setLiveFheSdkStatus("error");
         setLiveFheSdkError(
           err instanceof Error
@@ -315,7 +368,16 @@ export function App() {
         </div>
 
         <div role="tabpanel" aria-labelledby="tab-liveproofs" hidden={activeTab !== "liveproofs"}>
-          {activeTab === "liveproofs" && <LiveProofExplorer />}
+          {activeTab === "liveproofs" && (
+            <LiveProofExplorer
+              fheSession={fheSession}
+              liveFheSdkStatus={liveFheSdkStatus}
+              liveFheSdkError={liveFheSdkError}
+              fhePreloaded={fhePreloaded}
+              onEnsureFheSession={handleEnsureZeroWalletFheSession}
+              onOpenTradingDesk={() => handleSelectTab("desk")}
+            />
+          )}
         </div>
 
         <div role="tabpanel" aria-labelledby="tab-proof" hidden={activeTab !== "proof"}>

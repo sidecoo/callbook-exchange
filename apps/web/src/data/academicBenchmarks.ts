@@ -86,7 +86,7 @@ export const ARCHITECTURE_BENCHMARK_MATRIX: readonly ArchitectureComparisonRow[]
       "Zhang et al. (ACM EC '25 Best DeFi Paper) proves plaintext batch auctions still admit polynomial-time builder MEV",
   },
   {
-    protocolModel: "Per-Tick Publicly Decrypted Batch Auctions (e.g. BlindCross)",
+    protocolModel: "Per-Tick Publicly Decrypted Batch Auctions",
     priceDiscovery: "Uniform clearing computed in plaintext after decrypting every tick bucket's aggregate buy/sell volume",
     bookConfidentiality:
       "Cryptographic downgrade: decrypting all tick buckets exposes exact price & size of any single-order (sparse) tick",
@@ -95,7 +95,7 @@ export const ARCHITECTURE_BENCHMARK_MATRIX: readonly ArchitectureComparisonRow[]
       "Violates SoK (arXiv:2610.12535) Matching-phase confidentiality by leaking intermediate discovery state",
   },
   {
-    protocolModel: "Oracle-Fixed Dark Pools (e.g. OblivionPool)",
+    protocolModel: "Oracle-Fixed Dark Pools",
     priceDiscovery:
       "None — execution price is locked to an external oracle feed (e.g. Chainlink); cannot discover prices on thin or novel pairs",
     bookConfidentiality:

@@ -28,7 +28,17 @@ import {
   REPO_EVIDENCE,
   REPO_VISIBILITY,
 } from "../data/repoArtifacts";
-import { decodeClearedBatchTuple, ZERO_HANDLE } from "../lib/fheSdk";
+import {
+  decodeClearedBatchTuple,
+  DEFAULT_DECRYPT_MAX_TOTAL_MS,
+  isNonRetryableDecryptError,
+  isTransientDecryptError,
+  runDecryptWithRetry,
+  ZERO_HANDLE,
+  type BrowserFheSession,
+  type DecryptRetryProgress,
+} from "../lib/fheSdk";
+import { LiveProofExplorer } from "../components/LiveProofExplorer";
 import { detectWasmIsolation } from "../lib/isolation";
 import {
   buildLadder,
@@ -410,6 +420,7 @@ describe("Repo Artifacts, Copy Hygiene & End-to-End UI Rendering", () => {
       /game-chang/i,
       /delve into/i,
       /google-analytics|googletagmanager|mixpanel|segment\.com|fonts\.googleapis/i,
+      /\b(blindcross|oblivionpool|quietstrike|basaltcredit)\b/i,
     ];
     for (const file of files) {
       const content = fs.readFileSync(file, "utf8");
@@ -585,5 +596,129 @@ describe("v3 Institutional Compliance Pack (IACL Delegation, Wrapper Registry, G
     const skill = fs.readFileSync(path.join(WEB_ROOT, "public/skill.md"), "utf8");
     expect(skill).toContain("sidecoo.ai");
     expect(skill).toContain("Pioneer **#3**");
+  });
+});
+
+describe("v4 Coprocessor-Lag Resilient Decrypt, Product Hero & Zero-Wallet Sample Encryption", () => {
+  it("retries transient Zama testnet coprocessor lag with plain-language progress callbacks up to 6 minutes cap", async () => {
+    expect(DEFAULT_DECRYPT_MAX_TOTAL_MS).toBe(360_000);
+    expect(isTransientDecryptError(new Error("Zama testnet coprocessor request timed out after 45s."))).toBe(true);
+    expect(isTransientDecryptError(Object.assign(new Error("Service Unavailable"), { status: 503 }))).toBe(true);
+    expect(isTransientDecryptError(new Error("HTTP 404 ciphertext handle not ready"))).toBe(true);
+
+    const progressEvents: DecryptRetryProgress[] = [];
+    const sleepDelays: number[] = [];
+    let calls = 0;
+
+    const { result, attempts } = await runDecryptWithRetry(
+      async () => {
+        calls += 1;
+        if (calls <= 2) {
+          throw new Error("503 Zama testnet coprocessor syncing handle");
+        }
+        return "0xdeadbeef";
+      },
+      {
+        backoffMs: [5_000, 10_000, 15_000, 25_000, 35_000, 45_000],
+        sleep: async (ms) => {
+          sleepDelays.push(ms);
+        },
+        onProgress: (p) => progressEvents.push(p),
+      },
+    );
+
+    expect(result).toBe("0xdeadbeef");
+    expect(attempts).toBe(3);
+    expect(sleepDelays).toEqual([5_000, 10_000]);
+    expect(progressEvents).toHaveLength(2);
+    expect(progressEvents[0].message).toMatch(/Waiting for Zama testnet coprocessor\.\.\. retry 1\/6, elapsed \d+s/);
+    expect(progressEvents[1].message).toMatch(/Waiting for Zama testnet coprocessor\.\.\. retry 2\/6, elapsed \d+s/);
+  });
+
+  it("fails fast immediately (zero retries) on ACL, NotEntitled, 401, 403, and user wallet rejection errors", async () => {
+    const fatalErrors = [
+      Object.assign(new Error("Account not entitled to decrypt handle"), { name: "NotEntitledError" }),
+      Object.assign(new Error("Unauthorized"), { status: 401 }),
+      Object.assign(new Error("Forbidden"), { status: 403 }),
+      Object.assign(new Error("User rejected the request"), { code: 4001 }),
+      new Error("BNB_ACL_HOST persistAllowed returned false"),
+    ];
+
+    for (const fatal of fatalErrors) {
+      expect(isNonRetryableDecryptError(fatal)).toBe(true);
+      expect(isTransientDecryptError(fatal)).toBe(false);
+
+      let calls = 0;
+      const sleepSpy = vi.fn(async () => undefined);
+      const progressSpy = vi.fn();
+      await expect(
+        runDecryptWithRetry(
+          async () => {
+            calls += 1;
+            throw fatal;
+          },
+          { sleep: sleepSpy, onProgress: progressSpy },
+        ),
+      ).rejects.toThrow();
+
+      expect(calls).toBe(1);
+      expect(sleepSpy).not.toHaveBeenCalled();
+      expect(progressSpy).not.toHaveBeenCalled();
+    }
+  });
+
+  it("renders Product-First Hero, Confidentiality Boundary table, and encrypts live sample orders without a wallet", async () => {
+    const fakeSession: BrowserFheSession = {
+      sdkVersion: "@zama-fhe/sdk@3.9.2",
+      chainId: 97,
+      relayerUrl: "https://relayer.testnet.zama.org",
+      signerAddress: null,
+      initMs: 320,
+      usedCachedKey: true,
+      encryptOrder: vi.fn(async ({ lots, limitLevel }) => ({
+        encryptedQuantity: `0x${String(lots).padStart(64, "a")}` as `0x${string}`,
+        encryptedLimit: `0x${String(limitLevel).padStart(64, "b")}` as `0x${string}`,
+        inputProof: `0x${"cd".repeat(260)}` as `0x${string}`,
+        encryptMs: 842,
+      })),
+      publicDecrypt: vi.fn(),
+      userDecryptHandles: vi.fn(),
+      clearPermits: vi.fn(async () => undefined),
+      dispose: vi.fn(),
+    };
+
+    render(
+      <LiveProofExplorer
+        fheSession={fakeSession}
+        liveFheSdkStatus="ready"
+        fhePreloaded={true}
+      />,
+    );
+
+    expect(
+      screen.getByRole("heading", { name: /Execute large BNB Chain orders without exposing your size or limit price/i }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Visible On-Chain \(Public\)/i)).toBeInTheDocument();
+    expect(screen.getByText(/Encrypted \(FHE Ciphertext\)/i)).toBeInTheDocument();
+    expect(screen.getByText(/Authorized Viewer \(disclose \/ IACL\)/i)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /^Encrypt Sample Order Live$/i }));
+
+    expect(await screen.findByText("842 ms")).toBeInTheDocument();
+    expect(screen.getByText("324 B")).toBeInTheDocument();
+    expect(screen.getByText("484 B")).toBeInTheDocument();
+
+    // Change sample size & encrypt again -> confirms 0 B delta invariant live
+    fireEvent.click(screen.getByRole("button", { name: "500 lots" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Encrypt Sample Order Live$/i }));
+
+    expect(await screen.findByText("484 B (0 B delta)")).toBeInTheDocument();
+    expect(fakeSession.encryptOrder).toHaveBeenCalledTimes(2);
+  });
+
+  it("ships root package.json with verify:live script pointing to scripts/verify-live.mjs", () => {
+    const rootPkg = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, "package.json"), "utf8"));
+    expect(rootPkg.scripts["verify:live"]).toBe("node scripts/verify-live.mjs");
+    expect(fs.existsSync(path.join(REPO_ROOT, "scripts/verify-live.mjs"))).toBe(true);
   });
 });

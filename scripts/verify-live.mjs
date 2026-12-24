@@ -1,0 +1,403 @@
+#!/usr/bin/env node
+/**
+ * Callbook Exchange — Zero-Wallet Read-Only Live Chain-97 Verification Script
+ *
+ * Usage:
+ *   npm run verify:live
+ *
+ * Optional environment overrides (all read-only):
+ *   BSC_TESTNET_RPC_URL  - custom Chain-97 JSON-RPC URL
+ *   ZAMA_RELAYER_URL     - custom Zama Relayer v2 base URL (default: https://relayer.testnet.zama.org)
+ *   KEEPER_HEALTH_URL    - optional keeper HTTP health endpoint to probe
+ *
+ * Zero external dependencies — runs directly on Node.js 22+ right after `git clone`.
+ */
+
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const REPO_ROOT = path.resolve(__dirname, "..");
+
+const RPC_URLS = [
+  process.env.BSC_TESTNET_RPC_URL,
+  "https://data-seed-prebsc-1-s1.bnbchain.org:8545",
+  "https://data-seed-prebsc-2-s1.bnbchain.org:8545",
+  "https://bsc-testnet-rpc.publicnode.com",
+].filter(Boolean);
+
+const RELAYER_URL = (process.env.ZAMA_RELAYER_URL || "https://relayer.testnet.zama.org").replace(/\/$/, "");
+const KEEPER_HEALTH_URL = process.env.KEEPER_HEALTH_URL?.trim() || "";
+
+const ADDR = {
+  TwoSidedMarket: "0xD0D4DEa970Ff4a908A964d094aCf84D79840301E",
+  ConfidentialWBNB: "0xA4F5dD56813f1AC0d1382cFBB8f298714e2031D4",
+  MarketFactory: "0x5F10600E297839cC0BeCDF0e7730ec65aC602c2c",
+  TwoSidedMarketImpl: "0x220384A170F31625e7f71b04F8514F1bE5386164",
+  ClearingLibrary: "0x4A8535B6B889F232a15049FE550B79c085032494",
+  OrdersLibrary: "0x2F5E5eC0241a5269a1DAA32423005858BE58d912",
+  cUSDCMock: "0xbD875FBC6048461f703691793049Da082CeF9e78",
+  BNB_ACL_HOST: "0x9Adac873Ae2f737AF011f0778305Cff0B220ac36",
+  BNB_KMS_VERIFIER: "0x1F7CAD0c05fDED5F988683AdfDB4F242b310cdcB",
+  WrapperRegistry: "0x84c5B9669b1BA109D31096c64AFEF1473Ac4Db43",
+  KeeperWallet: "0xDb3908dc34a6922300076C40511F9321aB883D57",
+  Order5Owner: "0x534DCb2C226949B4E97b2e89de4cF26CB30581a1",
+  Order5Auditor: "0x9bF4dFD9e838490901dC9c74ACD3e66b8955Ef29",
+  Order5Stranger: "0x10C25228C0c1985D7cCAfd316AAacc709265D9FA",
+};
+
+const ORDER5_FILL_HANDLE = "0x08d993163bb6d516b97db6d4ae966361be3d10da76ff00000000000000610500";
+const BATCH3_HANDLES = [
+  "0xcdf26436a1d33a17509e8e5a848904907c7970ae63ff00000000000000610000",
+  "0xe6906b006bd4698b96af22e6082420df2efd01f0c4ff00000000000000610200",
+  "0x15dd12ac9c4428bbcee25d32aff34493a0c70ebf7fff00000000000000610500",
+  "0x92e8bf3700577ba4f3fb36c17f09f966360c5b8da0ff00000000000000610000",
+  "0xc49aa14ab3a595c391618861e262481660b3a166a5ff00000000000000610500",
+  "0x679be89d029998709cc1aee32d2bdcb0113b0c947aff00000000000000610500",
+];
+
+// Exact 4-byte Keccak256 function selectors (computed via viem against deployed ABIs)
+const SEL = {
+  K: "0xa932492f", // K()
+  BATCH_WINDOW: "0x5f45e292", // BATCH_WINDOW()
+  DEFAULT_DEADLINE: "0xa7bd60f6", // DEFAULT_DEADLINE()
+  quote: "0x999b93af", // quote()
+  base: "0x5001f3b5", // base()
+  current: "0x9fa6a6e3", // current()
+  nOrders: "0x0f8c64cd", // nOrders()
+  info: "0x55f1e830", // info(uint64)
+  result: "0x73534e2b", // result(uint64)
+  handles: "0xb731bbf1", // handles(uint64)
+  persistAllowed: "0x1e2f86ba", // persistAllowed(bytes32,address)
+  getDelegationExp: "0x3f462dbe", // getUserDecryptionDelegationExpirationDate(address,address,address)
+  isConfidentialTokenValid: "0xda7c231d", // isConfidentialTokenValid(address)
+  getCurrentKmsContextId: "0x976f3eb9", // getCurrentKmsContextId()
+};
+
+function padUint(val) {
+  return BigInt(val).toString(16).padStart(64, "0");
+}
+
+function padAddr(addr) {
+  return addr.toLowerCase().replace(/^0x/, "").padStart(64, "0");
+}
+
+function padBytes32(hex) {
+  return hex.toLowerCase().replace(/^0x/, "").padStart(64, "0");
+}
+
+function readWord(hex, index) {
+  const clean = hex.replace(/^0x/, "");
+  return BigInt("0x" + clean.slice(index * 64, (index + 1) * 64));
+}
+
+function readAddressWord(hex, index) {
+  const clean = hex.replace(/^0x/, "");
+  return "0x" + clean.slice(index * 64 + 24, (index + 1) * 64).toLowerCase();
+}
+
+let rpcId = 1;
+async function rpcCall(method, params, { requireNonNull = false } = {}) {
+  let lastErr;
+  for (const url of RPC_URLS) {
+    try {
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ jsonrpc: "2.0", id: rpcId++, method, params }),
+        signal: AbortSignal.timeout(15_000),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const json = await res.json();
+      if (json.error) throw new Error(json.error.message || JSON.stringify(json.error));
+      if (requireNonNull && (json.result === null || json.result === undefined)) {
+        throw new Error(`null result from ${url}`);
+      }
+      return json.result;
+    } catch (err) {
+      lastErr = err;
+    }
+  }
+  throw new Error(`All BSC Testnet RPCs failed for ${method}: ${lastErr?.message || lastErr}`);
+}
+
+async function ethCall(to, data) {
+  return rpcCall("eth_call", [{ to, data }, "latest"]);
+}
+
+const results = [];
+async function check(name, fn) {
+  const t0 = Date.now();
+  try {
+    const detail = await fn();
+    const ms = Date.now() - t0;
+    results.push({ name, pass: true, detail, ms });
+    console.log(`  [PASS] ${name} — ${detail} (${ms}ms)`);
+  } catch (err) {
+    const ms = Date.now() - t0;
+    const msg = err instanceof Error ? err.message : String(err);
+    results.push({ name, pass: false, detail: msg, ms });
+    console.error(`  [FAIL] ${name} — ${msg} (${ms}ms)`);
+  }
+}
+
+async function main() {
+  const startedAt = Date.now();
+  console.log("=== Callbook Exchange Live Chain-97 Read-Only Verification ===");
+  console.log(`RPC failover list: ${RPC_URLS.join(" -> ")}`);
+  console.log(`Zama Relayer v2  : ${RELAYER_URL}\n`);
+
+  // 1. Deployed Chain-97 Contract Bytecode & Clone Pointer
+  await check("Chain-97 TwoSidedMarket EIP-1167 clone bytecode", async () => {
+    const code = await rpcCall("eth_getCode", [ADDR.TwoSidedMarket, "latest"]);
+    if (!code || code === "0x") throw new Error("Empty bytecode");
+    const implLower = ADDR.TwoSidedMarketImpl.slice(2).toLowerCase();
+    if (!code.toLowerCase().includes(implLower)) {
+      throw new Error(`Clone bytecode does not point to verified implementation ${ADDR.TwoSidedMarketImpl}`);
+    }
+    return `${(code.length - 2) / 2} B EIP-1167 clone -> ${ADDR.TwoSidedMarketImpl}`;
+  });
+
+  for (const [label, addr] of [
+    ["ConfidentialWBNB", ADDR.ConfidentialWBNB],
+    ["MarketFactory", ADDR.MarketFactory],
+    ["TwoSidedMarketImpl", ADDR.TwoSidedMarketImpl],
+    ["ClearingLibrary", ADDR.ClearingLibrary],
+    ["OrdersLibrary", ADDR.OrdersLibrary],
+  ]) {
+    await check(`Chain-97 ${label} bytecode`, async () => {
+      const code = await rpcCall("eth_getCode", [addr, "latest"]);
+      if (!code || code === "0x" || code.length < 10) throw new Error(`No bytecode at ${addr}`);
+      return `${(code.length - 2) / 2} bytes live at ${addr}`;
+    });
+  }
+
+  // 2. Immutable On-Chain Parameters
+  await check("TwoSidedMarket immutable parameters (K=32, 60s, 3600s, cWBNB/cUSDCMock)", async () => {
+    const [kHex, winHex, deadHex, quoteHex, baseHex, curHex, nOrdersHex] = await Promise.all([
+      ethCall(ADDR.TwoSidedMarket, SEL.K),
+      ethCall(ADDR.TwoSidedMarket, SEL.BATCH_WINDOW),
+      ethCall(ADDR.TwoSidedMarket, SEL.DEFAULT_DEADLINE),
+      ethCall(ADDR.TwoSidedMarket, SEL.quote),
+      ethCall(ADDR.TwoSidedMarket, SEL.base),
+      ethCall(ADDR.TwoSidedMarket, SEL.current),
+      ethCall(ADDR.TwoSidedMarket, SEL.nOrders),
+    ]);
+    const K = Number(readWord(kHex, 0));
+    const win = Number(readWord(winHex, 0));
+    const dead = Number(readWord(deadHex, 0));
+    const quote = readAddressWord(quoteHex, 0);
+    const base = readAddressWord(baseHex, 0);
+    const current = Number(readWord(curHex, 0));
+    const nOrders = Number(readWord(nOrdersHex, 0));
+    if (K !== 32) throw new Error(`Expected K=32, got ${K}`);
+    if (win !== 60) throw new Error(`Expected BATCH_WINDOW=60, got ${win}`);
+    if (dead !== 3600) throw new Error(`Expected DEFAULT_DEADLINE=3600, got ${dead}`);
+    if (quote !== ADDR.cUSDCMock.toLowerCase()) throw new Error(`Unexpected quote ${quote}`);
+    if (base !== ADDR.ConfidentialWBNB.toLowerCase()) throw new Error(`Unexpected base ${base}`);
+    if (nOrders < 41) throw new Error(`Expected nOrders >= 41, got ${nOrders}`);
+    if (current < 11) throw new Error(`Expected current batch >= 11, got ${current}`);
+    return `K=${K}, window=${win}s, deadline=${dead}s, current=#${current}, nOrders=${nOrders}`;
+  });
+
+  // 3. Settled & Fast-Cancelled Batches (#3, #5, #7, #9, #11)
+  const expectedBatches = [
+    { id: 3, state: 5, ok: true, k: 17, volume: 370, handlesCount: 6, label: "Scenario A (Uniform Clearing)" },
+    { id: 5, state: 5, ok: true, k: 18, volume: 289, handlesCount: 6, label: "Scenario B (Zero-Dust Rationing)" },
+    { id: 7, state: 4, ok: false, k: 0, volume: 0, handlesCount: 0, label: "Scenario C (0-HCU Fast-Cancel)" },
+    { id: 9, state: 5, ok: true, k: 16, volume: 170, handlesCount: 6, label: "Scenario E (External + Demo MM)" },
+    { id: 11, state: 5, ok: true, k: 17, volume: 220, handlesCount: 6, label: "Scenario F (18-Order Multi-Chunk)" },
+  ];
+
+  for (const b of expectedBatches) {
+    await check(`Batch #${b.id} on-chain state & result — ${b.label}`, async () => {
+      const arg = padUint(b.id);
+      const [infoHex, resHex, handlesHex] = await Promise.all([
+        ethCall(ADDR.TwoSidedMarket, SEL.info + arg),
+        ethCall(ADDR.TwoSidedMarket, SEL.result + arg),
+        ethCall(ADDR.TwoSidedMarket, SEL.handles + arg),
+      ]);
+      const state = Number(readWord(infoHex, 0));
+      const ok = readWord(resHex, 0) === 1n;
+      const k = Number(readWord(resHex, 1));
+      const vol = Number(readWord(resHex, 2));
+      const handlesLen = Number(readWord(handlesHex, 1));
+      if (state !== b.state) throw new Error(`Expected state ${b.state}, got ${state}`);
+      if (ok !== b.ok || k !== b.k || vol !== b.volume) {
+        throw new Error(`Result mismatch: got ok=${ok} k=${k} T=${vol}`);
+      }
+      if (handlesLen !== b.handlesCount) {
+        throw new Error(`Expected ${b.handlesCount} handles, got ${handlesLen}`);
+      }
+      return `state=${state === 5 ? "SETTLED" : "REFUNDING"}, ok=${ok}, k*=${k}, T=${vol}, handles=${handlesLen}`;
+    });
+  }
+
+  // 4. Forensic Calldata Invariant (Batch #11 Orders #23 vs #40)
+  await check("Live Forensic Calldata Invariant (Batch #11 Order #23 vs #40)", async () => {
+    const [txA, txB] = await Promise.all([
+      rpcCall("eth_getTransactionByHash", ["0x44809e91be13d6e719f419c6c5202d0d1bd72b6b990c4e149d74564018a0af7b"], { requireNonNull: true }),
+      rpcCall("eth_getTransactionByHash", ["0x2970bc05f35579a4130452fad775c22c7a41622cbab19441ef61250ff47bc064"], { requireNonNull: true }),
+    ]);
+    if (!txA || !txB) throw new Error("Transactions not found on Chain 97");
+    const bytesA = (txA.input.length - 2) / 2;
+    const bytesB = (txB.input.length - 2) / 2;
+    const selA = txA.input.slice(0, 10);
+    const selB = txB.input.slice(0, 10);
+    if (bytesA !== 484 || bytesB !== 484) throw new Error(`Expected 484B calldata, got ${bytesA}B / ${bytesB}B`);
+    if (selA !== selB) throw new Error(`Selectors differ: ${selA} vs ${selB}`);
+    return `Both 484 B (0 B delta), identical selector ${selA}`;
+  });
+
+  // 5. Live BNB_ACL_HOST Selective Disclosure & Revocable IACL Delegation
+  await check("Live BNB_ACL_HOST.persistAllowed (Owner=true, Auditor=true, Stranger=false)", async () => {
+    const [ownerHex, auditorHex, strangerHex] = await Promise.all([
+      ethCall(ADDR.BNB_ACL_HOST, SEL.persistAllowed + padBytes32(ORDER5_FILL_HANDLE) + padAddr(ADDR.Order5Owner)),
+      ethCall(ADDR.BNB_ACL_HOST, SEL.persistAllowed + padBytes32(ORDER5_FILL_HANDLE) + padAddr(ADDR.Order5Auditor)),
+      ethCall(ADDR.BNB_ACL_HOST, SEL.persistAllowed + padBytes32(ORDER5_FILL_HANDLE) + padAddr(ADDR.Order5Stranger)),
+    ]);
+    const owner = readWord(ownerHex, 0) === 1n;
+    const auditor = readWord(auditorHex, 0) === 1n;
+    const stranger = readWord(strangerHex, 0) === 1n;
+    if (!owner || !auditor || stranger) {
+      throw new Error(`Unexpected ACL: owner=${owner}, auditor=${auditor}, stranger=${stranger}`);
+    }
+    return `owner=${owner}, auditor=${auditor}, stranger=${stranger}`;
+  });
+
+  await check("Scenario G Revocable IACL Delegation & Revocation Receipts", async () => {
+    const [grantRcpt, revokeRcpt, expHex] = await Promise.all([
+      rpcCall("eth_getTransactionReceipt", ["0xe905c6146cbc35e211f260e6daa0c3bb2b4e58bf245b17cfeae8191f4eed7126"], { requireNonNull: true }),
+      rpcCall("eth_getTransactionReceipt", ["0x552d63194271d8edee97432b727c650612752d8662afb541123885ec7296884d"], { requireNonNull: true }),
+      ethCall(
+        ADDR.BNB_ACL_HOST,
+        SEL.getDelegationExp + padAddr(ADDR.Order5Owner) + padAddr(ADDR.Order5Auditor) + padAddr(ADDR.cUSDCMock),
+      ),
+    ]);
+    if (grantRcpt?.status !== "0x1" || revokeRcpt?.status !== "0x1") {
+      throw new Error("Grant or revoke tx receipt missing or reverted");
+    }
+    const exp = Number(readWord(expHex, 0));
+    if (exp !== 0) throw new Error(`Expected post-revoke expiration=0, got ${exp}`);
+    return `grant=0x1, revoke=0x1, current expiration=${exp}`;
+  });
+
+  // 6. ConfidentialTokenWrappersRegistry Check
+  await check("Zama ConfidentialTokenWrappersRegistry.isConfidentialTokenValid(cUSDCMock)", async () => {
+    const resHex = await ethCall(ADDR.WrapperRegistry, SEL.isConfidentialTokenValid + padAddr(ADDR.cUSDCMock));
+    const valid = readWord(resHex, 0) === 1n;
+    if (!valid) throw new Error("cUSDCMock not marked valid in ConfidentialTokenWrappersRegistry");
+    return `cUSDCMock verified = ${valid}`;
+  });
+
+  // 7. Live Autonomous Keeper On-Chain Evidence (+ Optional KEEPER_HEALTH_URL)
+  await check("Autonomous Keeper Chain-97 settlement & gas reserve", async () => {
+    const [balHex, settleRcpt] = await Promise.all([
+      rpcCall("eth_getBalance", [ADDR.KeeperWallet, "latest"]),
+      rpcCall("eth_getTransactionReceipt", ["0xc94acaea8e0317dae4758dc8e6741ce1f64d5a54781a7ea979832873e28fad5a"], { requireNonNull: true }),
+    ]);
+    const balWei = BigInt(balHex);
+    if (balWei === 0n) throw new Error("Keeper wallet balance is 0 tBNB");
+    if (settleRcpt?.status !== "0x1") throw new Error("Batch #11 keeper settle receipt missing");
+    const balBnb = (Number(balWei / 10n ** 12n) / 1e6).toFixed(4);
+    let extra = "";
+    if (KEEPER_HEALTH_URL) {
+      const healthRes = await fetch(KEEPER_HEALTH_URL, { signal: AbortSignal.timeout(8_000) });
+      if (!healthRes.ok) throw new Error(`KEEPER_HEALTH_URL returned HTTP ${healthRes.status}`);
+      extra = `, health HTTP ${healthRes.status}`;
+    }
+    return `keeper=${ADDR.KeeperWallet.slice(0, 10)}..., balance=${balBnb} tBNB, Batch#11 settle=0x1${extra}`;
+  });
+
+  // 8. Sourcify 5/5 Verified Contracts Check
+  await check("Sourcify Chain-97 5/5 contract verification", async () => {
+    const targets = [
+      ["ConfidentialWBNB", ADDR.ConfidentialWBNB],
+      ["MarketFactory", ADDR.MarketFactory],
+      ["TwoSidedMarketImpl", ADDR.TwoSidedMarketImpl],
+      ["ClearingLibrary", ADDR.ClearingLibrary],
+      ["OrdersLibrary", ADDR.OrdersLibrary],
+    ];
+    const matches = [];
+    for (const [label, addr] of targets) {
+      let matchType = null;
+      try {
+        const v2 = await fetch(`https://sourcify.dev/server/v2/contract/97/${addr}`, {
+          signal: AbortSignal.timeout(12_000),
+        });
+        if (v2.ok) {
+          const data = await v2.json();
+          matchType = data.match || data.runtimeMatch || "verified";
+        }
+      } catch {
+        // Fallback below
+      }
+      if (!matchType) {
+        const meta = await fetch(`https://repo.sourcify.dev/97/${addr}/metadata.json`, {
+          signal: AbortSignal.timeout(12_000),
+        });
+        if (meta.ok) matchType = "repo_metadata_ok";
+      }
+      if (!matchType) throw new Error(`${label} (${addr}) not verified on Sourcify`);
+      matches.push(`${label}:${matchType}`);
+    }
+    return `5/5 verified (${matches.join(", ")})`;
+  });
+
+  // 9. Zama Relayer v2 Public-Decrypt Endpoint Liveness
+  await check("Zama Relayer v2 /v2/public-decrypt liveness (Batch #3 6 handles)", async () => {
+    let extraData = "0x00";
+    try {
+      const ctxHex = await ethCall(ADDR.BNB_KMS_VERIFIER, SEL.getCurrentKmsContextId);
+      const ctxId = readWord(ctxHex, 0);
+      if (ctxId > 0n) {
+        extraData = "0x01" + ctxId.toString(16).padStart(64, "0");
+      }
+    } catch {
+      // Fall back to default v0 extraData
+    }
+    const res = await fetch(`${RELAYER_URL}/v2/public-decrypt`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ ciphertextHandles: BATCH3_HANDLES, extraData }),
+      signal: AbortSignal.timeout(20_000),
+    });
+    if (![200, 201, 202].includes(res.status)) {
+      const txt = await res.text().catch(() => "");
+      throw new Error(`Relayer returned HTTP ${res.status}: ${txt.slice(0, 120)}`);
+    }
+    const payload = await res.json();
+    const jobId = payload?.result?.jobId || payload?.jobId || "accepted";
+    return `HTTP ${res.status} (extraData=${extraData.slice(0, 10)}..., jobId=${String(jobId).slice(0, 24)})`;
+  });
+
+  // 10. Goldsky Turbo Pipeline & Local Evidence Integrity
+  await check("Goldsky pipeline.yaml + evidence.json + visibility.json integrity", async () => {
+    const pipeline = fs.readFileSync(path.join(REPO_ROOT, "goldsky/pipeline.yaml"), "utf8");
+    if (!pipeline.includes("dataset_name: zama.decrypted_transfers")) {
+      throw new Error("goldsky/pipeline.yaml missing zama.decrypted_transfers");
+    }
+    if (!pipeline.includes("chain_id: 97") || !pipeline.includes(ADDR.cUSDCMock) || !pipeline.includes(ADDR.ConfidentialWBNB)) {
+      throw new Error("goldsky/pipeline.yaml missing Chain-97 token addresses");
+    }
+    const evidence = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, "evidence.json"), "utf8"));
+    const visibility = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, "visibility.json"), "utf8"));
+    if (!Array.isArray(evidence) || evidence.length < 15) throw new Error("evidence.json incomplete");
+    if (!Array.isArray(visibility.facts) || visibility.facts.length !== 10) throw new Error("visibility.json incomplete");
+    return `Goldsky zama.decrypted_transfers ok, ${evidence.length} evidence entries, ${visibility.facts.length}x${visibility.actors.length} visibility matrix`;
+  });
+
+  const passed = results.filter((r) => r.pass).length;
+  const failed = results.length - passed;
+  const totalSec = ((Date.now() - startedAt) / 1000).toFixed(1);
+  console.log(`\nSummary: ${passed}/${results.length} PASS, ${failed} FAIL (${totalSec}s)`);
+  if (failed > 0) {
+    process.exitCode = 1;
+  }
+}
+
+main().catch((err) => {
+  console.error("Fatal error:", err);
+  process.exitCode = 1;
+});
