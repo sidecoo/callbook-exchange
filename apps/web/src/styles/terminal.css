@@ -1,4 +1,4 @@
-/* Callbook Exchange — Institutional Dark-Pool Terminal Design System
+/* Callbook Exchange — Sealed Batch Terminal Design System
  * Palette: low-saturation matte slate-black + bullion gold + electric telemetry blue
  * Zero external fonts, zero external trackers, WCAG AAA ink contrast.
  */
@@ -1587,7 +1587,7 @@ code {
   gap: 12px;
 }
 
-/* Product-First Institutional Hero + Zero-Wallet Sample Encryption */
+/* Product-First Hero + Zero-Wallet Sample Encryption */
 .product-hero {
   background: linear-gradient(155deg, rgba(24, 31, 39, 0.96) 0%, rgba(18, 23, 29, 0.98) 65%, rgba(11, 14, 17, 1) 100%);
   border-color: var(--border-strong);

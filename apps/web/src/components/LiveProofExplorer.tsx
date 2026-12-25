@@ -354,12 +354,12 @@ export function LiveProofExplorer({
 
   return (
     <div className="proof-layout">
-      {/* Product-First Institutional Dark-Pool Hero + Zero-Wallet Live Sample Order Encryption */}
+      {/* Product-First Sealed Batch Exchange Hero + Zero-Wallet Live Sample Order Encryption */}
       <section className="panel product-hero" aria-label="Callbook Exchange product overview and live FHE encryption">
         <div className="hero-grid">
           <div className="hero-copy-col">
             <div className="hero-eyebrow mono">
-              INSTITUTIONAL DARK-POOL EXCHANGE · BNB SMART CHAIN · ZAMA FHEVM
+              SEALED UNIFORM-PRICE BATCH EXCHANGE · BNB SMART CHAIN · ZAMA FHEVM
             </div>
             <h1 className="hero-title">
               Execute large BNB Chain orders without exposing your size or limit price.
@@ -613,10 +613,12 @@ export function LiveProofExplorer({
             <div className="muted-inline">6 side-separated wallets (3 buyers, 3 sellers)</div>
           </div>
           <div className="kpi-card">
-            <div className="muted-label">External Testnet Orders</div>
+            <div className="muted-label">Separate Test Wallet (Ours)</div>
             <div className="metric-lg">{externalOrderCount !== null ? externalOrderCount : "Click Refresh"}</div>
             <div className="muted-inline">
-              {liveTotals ? `Total on-chain nOrders=${liveTotals.nOrders} (Batch #${liveTotals.currentBatch})` : "Separated from demo liquidity"}
+              {liveTotals
+                ? `Outside 6 demo-MM wallets · total nOrders=${liveTotals.nOrders} (Batch #${liveTotals.currentBatch})`
+                : "Orders outside the 6 demo-MM wallets"}
             </div>
           </div>
           <div className="kpi-card">

@@ -161,7 +161,7 @@ export function VisibilityReadiness({
         </div>
       </section>
 
-      {/* 1b. Revocable Institutional Auditor Delegation + Goldsky Reconciliation */}
+      {/* 1b. Revocable Auditor Delegation + Goldsky Reconciliation */}
       <RevocableDelegationPanel
         wallet={wallet}
         onConnectWallet={onConnectWallet}
@@ -178,7 +178,7 @@ export function VisibilityReadiness({
               Verify ERC-7984 token wrappers live against Zama&apos;s Chain-97{" "}
               <code>ConfidentialTokenWrappersRegistry</code> (
               <code>{shortenHash(CHAIN_97_ADDRESSES.ConfidentialTokenWrappersRegistry, 8, 6)}</code>) and pair with{" "}
-              <code>goldsky/pipeline.yaml</code> (<code>zama.decrypted_transfers</code> v1.0.0) for institutional sub-ledgers.
+              <code>goldsky/pipeline.yaml</code> (<code>zama.decrypted_transfers</code> v1.0.0) for audit sub-ledgers.
             </p>
           </div>
           <button
@@ -223,7 +223,7 @@ export function VisibilityReadiness({
             <div className="muted-inline">Unmodified OpenZeppelin ERC7984ERC20Wrapper (Sourcify exact_match; pending mainnet registry)</div>
           </div>
           <div className="kpi-card">
-            <div className="muted-label">Institutional Streaming · Goldsky Turbo</div>
+            <div className="muted-label">Audit Sub-Ledger Streaming · Goldsky Turbo</div>
             <div className="metric-md">zama.decrypted_transfers</div>
             <div className="muted-inline">Deployment-ready config in goldsky/pipeline.yaml (chain_id: 97, start_at: 149224316)</div>
           </div>

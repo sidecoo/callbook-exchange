@@ -3,7 +3,7 @@ name: callbook-exchange
 description: Trade and audit confidential two-sided 60-second batch auctions on Callbook Exchange (BSC Testnet, chainId 97) powered by Zama FHEVM, OpenZeppelin ERC-7984, and revocable IACL delegation.
 ---
 
-# Callbook Exchange — Agent & Institutional Auditor Skill (BSC Testnet, Chain 97)
+# Callbook Exchange — Agent & Compliance Auditor Skill (BSC Testnet, Chain 97)
 
 - **Team / Identity:** [`sidecoo`](https://sidecoo.com) — Binance Wallet Official Agent ID **#8** · Pioneer **#3** (`sidecoo.ai`)
 - **Web Terminal (Static, Zero Backend):** `https://callbook.sidecoo.com`
@@ -32,7 +32,7 @@ description: Trade and audit confidential two-sided 60-second batch auctions on 
 3. **Read current batch & submit**:
    - Call `current()`, `info(batchId)` -> `(state, closeAt, source, ladderId, phase, cursor)`, `prices(batchId)`.
    - Call `submitBuy(ladderId, maxBatchId, encQ, encL, inputProof)` or `submitSell(...)` with `msg.value = 100000000000000` (`0.0001 BNB`).
-4. **Dual-Path Institutional & Human Compliance Disclosure (Zero Backend)**:
+4. **Dual-Path Selective Disclosure & Compliance Audit (Zero Backend)**:
    - **Path A — Single-Order Permanent Disclosure (`TwoSidedMarket.disclose(orderId, humanOwnerOrAuditor)`)**: Grants read-only access to the 8 encrypted receipt handles of one specific `orderId` (max 3 viewers). Ideal for sharing a single execution receipt with a human operator without exposing other trades.
    - **Path B — Time-Bounded Revocable Delegation (`BNB_ACL_HOST.delegateForUserDecryption(delegate, contractAddress, expirationTimestamp)`)**: Grants a zero-fund compliance key time-bounded decryption rights over `cUSDCMock`, `cWBNB`, or `TwoSidedMarket`, revocable anytime via `revokeDelegationForUserDecryption(delegate, contractAddress)`. Pairs directly with `goldsky/pipeline.yaml` (`zama.decrypted_transfers` v1.0.0) for automated PostgreSQL / SIEM sub-ledgers.
    - **Binance Wallet `.ai` Agent ID Tagging**: Operators using `.ai` Agent IDs (such as `sidecoo.ai`, Official Agent ID `#8` / Pioneer `#3`) can link their handle client-side in the web terminal without leaking identity metadata on-chain.

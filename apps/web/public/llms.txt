@@ -13,4 +13,4 @@
 - Official Zama cUSDCMock: 0xbD875FBC6048461f703691793049Da082CeF9e78 (ConfidentialTokenWrappersRegistry verified = true)
 - Zama BNB_ACL_HOST: 0x9Adac873Ae2f737AF011f0778305Cff0B220ac36 (supports per-order disclose() and revocable delegateForUserDecryption / revokeDelegationForUserDecryption)
 - Zama ConfidentialTokenWrappersRegistry: 0x84c5B9669b1BA109D31096c64AFEF1473Ac4Db43
-- Institutional Reconciliation: goldsky/pipeline.yaml (Goldsky Turbo zama.decrypted_transfers v1.0.0, chain_id 97)
+- Audit Sub-Ledger Reconciliation: goldsky/pipeline.yaml (Goldsky Turbo zama.decrypted_transfers v1.0.0, chain_id 97)

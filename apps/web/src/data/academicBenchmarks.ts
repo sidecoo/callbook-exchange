@@ -27,7 +27,7 @@ export interface AcademicCitation {
 export const BNB_FIVE_EXPOSURE_SURFACES: readonly ExposureSurfaceRow[] = [
   {
     surface: "1. Identity",
-    threat: "Linking real-world entities or institutional desks to order flow and treasury balances.",
+    threat: "Linking real-world entities or trading desks to order flow and treasury balances.",
     callbookMitigation:
       "Permissionless wallet access (no KYC gate on-chain); optional Binance Wallet .ai Agent ID metadata stays strictly client-local and never writes identity PII on-chain.",
     honestBoundary: "Wallet addresses (msg.sender) and RPC IP metadata remain public on BSC L1.",
@@ -41,7 +41,7 @@ export const BNB_FIVE_EXPOSURE_SURFACES: readonly ExposureSurfaceRow[] = [
   },
   {
     surface: "3. Selective Disclosure",
-    threat: "Institutions cannot adopt black-box privacy pools without auditable sub-ledgers or revocable compliance access.",
+    threat: "Regulated desks and treasuries cannot adopt black-box privacy pools without auditable sub-ledgers or revocable compliance access.",
     callbookMitigation:
       "Dual-path Zama ACL compliance: (a) per-order immutable disclose(orderId, viewer) (<=3 viewers) for isolated receipt audits; (b) contract-scoped time-bounded revocable IACL.delegateForUserDecryption() paired with Goldsky zama.decrypted_transfers.",
     honestBoundary: "IACL delegation covers all handles on the delegated token contract until expiry or revocation; use disclose() for single-order isolation.",

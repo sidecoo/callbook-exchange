@@ -189,10 +189,10 @@ export function runCallbookClearing(
 
 export const LAB_PRESETS: readonly LabScenarioInput[] = [
   {
-    id: "institutional-buy",
-    name: "Institutional Buy Order (Book-Peeking Test)",
+    id: "large-buy",
+    name: "Large Buy Order (Book-Peeking Test)",
     summary:
-      "A 120-lot institutional buy order enters a 60s window alongside natural two-sided flow. Compare AMM impact + frontrunning vs. a transparent call auction where a latecomer sees the bid stack before close vs. Callbook FHE.",
+      "A 120-lot buy order enters a 60s window alongside natural two-sided flow. Compare AMM impact + frontrunning vs. a transparent call auction where a latecomer sees the bid stack before close vs. Callbook FHE.",
     centerPrice: 600,
     poolBaseLots: 2200,
     focusSide: "buy",

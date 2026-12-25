@@ -539,7 +539,7 @@ describe("Repo Artifacts, Copy Hygiene & End-to-End UI Rendering", () => {
   });
 });
 
-describe("v3 Institutional Compliance Pack (IACL Delegation, Wrapper Registry, Goldsky, Academic & CI)", () => {
+describe("v3 Selective Disclosure & Compliance Pack (IACL Delegation, Wrapper Registry, Goldsky, Academic & CI)", () => {
   it("encodes BNB_ACL_HOST delegateForUserDecryption & revokeDelegationForUserDecryption accurately", () => {
     const delegate = "0x9bF4dFD9e838490901dC9c74ACD3e66b8955Ef29" as const;
     const token = CHAIN_97_ADDRESSES.cUSDCMock as `0x${string}`;
@@ -720,5 +720,50 @@ describe("v4 Coprocessor-Lag Resilient Decrypt, Product Hero & Zero-Wallet Sampl
     const rootPkg = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, "package.json"), "utf8"));
     expect(rootPkg.scripts["verify:live"]).toBe("node scripts/verify-live.mjs");
     expect(fs.existsSync(path.join(REPO_ROOT, "scripts/verify-live.mjs"))).toBe(true);
+  });
+});
+
+describe("v5 Honest Order Attribution & Trading Desk SELL Tick Auto-Align", () => {
+  it("renders 'Separate Test Wallet (Ours)' instead of 'External Testnet Orders' and removes 'institutional' marketing overclaims", () => {
+    render(<LiveProofExplorer fheSession={null} liveFheSdkStatus="unloaded" />);
+    expect(screen.getByText("Separate Test Wallet (Ours)")).toBeInTheDocument();
+    expect(screen.queryByText(/External Testnet Orders/i)).not.toBeInTheDocument();
+    expect(screen.getByText(/SEALED UNIFORM-PRICE BATCH EXCHANGE/i)).toBeInTheDocument();
+    expect(screen.queryByText(/institutional/i)).not.toBeInTheDocument();
+
+    const readme = fs.readFileSync(path.join(REPO_ROOT, "README.md"), "utf8");
+    expect(readme).not.toMatch(/External Testnet Orders/i);
+    expect(readme).not.toMatch(/\binstitutional\b/i);
+    expect(readme).toContain("Separate test wallet (ours)");
+  });
+
+  it("auto-aligns Trading Desk limit tick to L15 on SELL and L20 on BUY unless the user manually selects a custom tick", () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole("tab", { name: /Trading Desk/i }));
+
+    const limitSelect = screen.getByLabelText(/Limit Price Level/i) as HTMLSelectElement;
+    const buyBtn = screen.getByRole("button", { name: /Buy cWBNB \(submitBuy\)/i });
+    const sellBtn = screen.getByRole("button", { name: /Sell cWBNB \(submitSell\)/i });
+
+    // Default: BUY @ L20
+    expect(limitSelect.value).toBe("20");
+
+    // Toggle to SELL -> auto-aligns to L15 (crosses live Demo MM bids immediately)
+    fireEvent.click(sellBtn);
+    expect(limitSelect.value).toBe("15");
+
+    // Toggle back to BUY -> auto-aligns to L20
+    fireEvent.click(buyBtn);
+    expect(limitSelect.value).toBe("20");
+
+    // Manually edit custom tick -> preserved across side toggles
+    fireEvent.change(limitSelect, { target: { value: "18" } });
+    expect(limitSelect.value).toBe("18");
+
+    fireEvent.click(sellBtn);
+    expect(limitSelect.value).toBe("18");
+
+    fireEvent.click(buyBtn);
+    expect(limitSelect.value).toBe("18");
   });
 });

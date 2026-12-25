@@ -207,12 +207,12 @@ export function RevocableDelegationPanel({
   };
 
   return (
-    <section className="panel" aria-label="Revocable institutional auditor delegation via BNB_ACL_HOST">
+    <section className="panel" aria-label="Revocable auditor delegation via BNB_ACL_HOST">
       <div className="panel-head">
         <div>
           <h2>Revocable Auditor Delegation (Direct Zama <code>IACL</code> on <code>BNB_ACL_HOST</code>)</h2>
           <p className="panel-subcopy">
-            Time-bounded, revocable read-only delegation for institutional compliance and Goldsky{" "}
+            Time-bounded, revocable read-only delegation for selective disclosure audits and Goldsky{" "}
             <code>zama.decrypted_transfers</code> sub-ledgers — distinct from permanent per-order{" "}
             <code>TwoSidedMarket.disclose(orderId, viewer)</code>.
           </p>

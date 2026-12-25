@@ -575,7 +575,7 @@ export async function readAclPersistAllowed(
 
 /**
  * Encodes Zama official IACL.delegateForUserDecryption(delegate, contractAddress, expirationDate)
- * directly against BNB_ACL_HOST (time-bounded, revocable institutional compliance delegation).
+ * directly against BNB_ACL_HOST (time-bounded, revocable compliance delegation).
  */
 export function buildDelegateDecryptionTx(
   delegate: Address,

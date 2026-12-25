@@ -135,8 +135,8 @@ export interface LiveChain97ProofBundle {
   /**
    * Total demo orders submitted by our disclosed 6 testnet demo wallets across
    * all verification runs (including pre-run Batch #2 orders #0-#1, instant-MM backfill,
-   * and Batch #11 18-order multi-tick stress test), so the External Testnet Orders counter
-   * never miscounts demo orders as external.
+   * and Batch #11 18-order multi-tick stress test), so the Separate Test Wallet (Ours) counter
+   * never miscounts demo-MM orders.
    */
   totalDisclosedDemoOrders: number;
   demoParticipantsDisclosure: {
@@ -607,18 +607,18 @@ export const LIVE_CHAIN_97_PROOFS: LiveChain97ProofBundle = {
     },
     {
       id: "E",
-      name: "Instant-Counterparty Demo MM + Single External Order (#17)",
+      name: "Instant-Counterparty Demo MM + Separate Test Wallet (Ours, #17)",
       batchId: 9,
       ladderId: "0x07eb789fbe727abfe4d452286478a2d94db950e020761ca939d84f55336fdb32",
       closeAt: 1797678657,
       clearingPrice: 600,
       finalState: 5,
-      orderSourceLabel: "1 test-wallet order outside 6 demo-MM wallets + 5 event-triggered demo MM backfills",
+      orderSourceLabel: "1 separate test wallet (ours) outside 6 demo-MM wallets + 5 event-triggered demo MM backfills",
       externalDecryptSummary:
-        "Order #17 (0x120F...0443) EIP-712 userDecrypt (16,406 ms): limit=L19 ($609), fill=50/50 lots, payment=30,000 raw cUSDC, refund=450 raw cUSDC (+$9/BNB = +1.48% price improvement).",
+        "Order #17 (0x120F...0443, separate test wallet — ours) EIP-712 userDecrypt (16,406 ms): limit=L19 ($609), fill=50/50 lots, payment=30,000 raw cUSDC, refund=450 raw cUSDC (+$9/BNB = +1.48% price improvement).",
       orders: [
         {
-          label: "external-test-wallet",
+          label: "separate-test-wallet-ours",
           owner: "0x120F3C9D46EC5fd8CB9714217510d816261b0443",
           side: "buy",
           lots: 50,

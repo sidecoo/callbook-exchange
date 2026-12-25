@@ -148,7 +148,21 @@ export function TradingDesk({
   const [side, setSide] = useState<"buy" | "sell">("buy");
   const [lotsInput, setLotsInput] = useState<string>("60");
   const [selectedLevel, setSelectedLevel] = useState<number>(20);
+  const [hasCustomLevel, setHasCustomLevel] = useState<boolean>(false);
   const [ticketNotice, setTicketNotice] = useState<string | null>(null);
+
+  const handleManualLevelChange = (level: number) => {
+    setSelectedLevel(level);
+    setHasCustomLevel(true);
+  };
+
+  const handleSideChange = (nextSide: "buy" | "sell") => {
+    setSide(nextSide);
+    if (!hasCustomLevel) {
+      const defaultLevel = nextSide === "sell" ? 15 : 20;
+      setSelectedLevel(Math.min(defaultLevel, Math.max(0, ladderTicks.length - 1)));
+    }
+  };
 
   // Funding / wrapper state (unified whole USDC -> raw micro-USDC 10^6 scaling across both modes, RT-09)
   const [usdcWholeAmount, setUsdcWholeAmount] = useState<string>("50");
@@ -1367,7 +1381,7 @@ export function TradingDesk({
                   className={`ladder-row ${isSelected ? "selected" : ""} ${
                     isClearing ? "clearing" : ""
                   } ${tick.isCenter ? "center-tick" : ""}`}
-                  onClick={() => setSelectedLevel(tick.level)}
+                  onClick={() => handleManualLevelChange(tick.level)}
                 >
                   <span className="mono tick-idx">L{String(tick.level).padStart(2, "0")}</span>
                   <span className="mono tick-price">{formatUsdPrice(tick.price)}</span>
@@ -1409,12 +1423,7 @@ export function TradingDesk({
                   type="button"
                   className={side === "buy" ? "side-btn buy active" : "side-btn buy"}
                   aria-pressed={side === "buy"}
-                  onClick={() => {
-                    setSide("buy");
-                    if (mode === "testnet" && selectedLevel < 17) {
-                      setSelectedLevel(Math.min(19, Math.max(0, ladderTicks.length - 1)));
-                    }
-                  }}
+                  onClick={() => handleSideChange("buy")}
                 >
                   Buy cWBNB (submitBuy)
                 </button>
@@ -1422,12 +1431,7 @@ export function TradingDesk({
                   type="button"
                   className={side === "sell" ? "side-btn sell active" : "side-btn sell"}
                   aria-pressed={side === "sell"}
-                  onClick={() => {
-                    setSide("sell");
-                    if (mode === "testnet" && selectedLevel > 16) {
-                      setSelectedLevel(Math.min(15, Math.max(0, ladderTicks.length - 1)));
-                    }
-                  }}
+                  onClick={() => handleSideChange("sell")}
                 >
                   Sell cWBNB (submitSell)
                 </button>
@@ -1470,7 +1474,7 @@ export function TradingDesk({
                   id="order-limit"
                   className="input mono"
                   value={selectedLevel}
-                  onChange={(e) => setSelectedLevel(Number(e.target.value))}
+                  onChange={(e) => handleManualLevelChange(Number(e.target.value))}
                 >
                   {ladderTicks.map((t) => (
                     <option key={t.level} value={t.level}>
@@ -1887,7 +1891,7 @@ export function TradingDesk({
               <p className="privacy-tip">
                 <strong>Unwrap &amp; Interrupt Recovery:</strong> Split unwraps into round amounts across delayed blocks. If a browser tab closes after calling{" "}
                 <code>unwrap()</code>, no funds are lost — fetch the KMS public-decryption proof for the emitted{" "}
-                <code>UnwrapRequested</code> handle and resume <code>finalizeUnwrap()</code> at any time. For time-bounded institutional compliance (Goldsky{" "}
+                <code>UnwrapRequested</code> handle and resume <code>finalizeUnwrap()</code> at any time. For time-bounded selective disclosure (Goldsky{" "}
                 <code>zama.decrypted_transfers</code>), use the <strong>Revocable Auditor Delegation</strong> panel in the <em>Visibility &amp; Readiness</em> tab.
               </p>
             </div>
