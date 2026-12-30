@@ -227,6 +227,16 @@ export const TWO_SIDED_MARKET_ABI = [
   { type: "function", name: "claimRefund", stateMutability: "nonpayable", inputs: [{ name: "id", type: "uint256" }], outputs: [] },
   { type: "function", name: "claimShortfall", stateMutability: "nonpayable", inputs: [{ name: "id", type: "uint256" }], outputs: [] },
   { type: "function", name: "withdraw", stateMutability: "nonpayable", inputs: [{ name: "to", type: "address" }], outputs: [] },
+  {
+    type: "event",
+    name: "Submitted",
+    inputs: [
+      { name: "id", type: "uint256", indexed: true },
+      { name: "batch", type: "uint64", indexed: true },
+      { name: "owner", type: "address", indexed: true },
+      { name: "buy", type: "bool", indexed: false },
+    ],
+  },
 ] as const;
 
 /**

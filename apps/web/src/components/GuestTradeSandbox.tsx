@@ -447,7 +447,7 @@ export function GuestTradeSandbox({
         throw new Error(`Order submission reverted (${submitHash})`);
       }
 
-      let orderId = 0;
+      let orderId = -1;
       let batchId = liveSnap.currentBatch;
       for (const log of submitRcpt.logs) {
         if (log.address.toLowerCase() !== proof.marketAddress.toLowerCase()) continue;
@@ -459,8 +459,30 @@ export function GuestTradeSandbox({
             batchId = Number(args.batch);
           }
         } catch {
-          // ignore
+          // ignore non-matching logs
         }
+      }
+
+      // Failsafe: if RPC omitted logs, locate guest's exact orderId backwards from nOrders
+      if (orderId < 0) {
+        const total = Number(
+          await publicClient.readContract({
+            address: proof.marketAddress,
+            abi: TWO_SIDED_MARKET_ABI,
+            functionName: "nOrders",
+          })
+        );
+        for (let cand = total - 1; cand >= Math.max(0, total - 16); cand -= 1) {
+          const candReceipt = await readLiveOrderReceipt(proof.marketAddress, BigInt(cand));
+          if (candReceipt.owner.toLowerCase() === guestAddr.toLowerCase()) {
+            orderId = cand;
+            batchId = candReceipt.batch;
+            break;
+          }
+        }
+      }
+      if (orderId < 0) {
+        throw new Error(`Order submitted (${submitHash}) but orderId could not be resolved.`);
       }
 
       updateStep(
@@ -502,8 +524,9 @@ export function GuestTradeSandbox({
         throw new Error(`Batch #${batchId} is still settling — inspect Order #${orderId} in Trading Desk shortly.`);
       }
 
-      // Step 6: Auto EIP-712 userDecrypt with guest session key
+      // Step 6: Auto EIP-712 userDecrypt with guest session key (brief settle delay for RPC ACL propagation)
       updateStep("decrypt", "active", "Signing 0-gas EIP-712 permit & decrypting your private fill...");
+      await new Promise((r) => setTimeout(r, 3_000));
       const decRes = await guestSdk.userDecryptHandles(
         [
           { encryptedValue: receiptSnap.handles.fill, contractAddress: proof.marketAddress },
