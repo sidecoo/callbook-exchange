@@ -1,0 +1,15 @@
+name = "callbook-guest-faucet"
+main = "src/index.ts"
+compatibility_date = "2026-01-01"
+compatibility_flags = ["nodejs_compat"]
+routes = [{ pattern = "callbook-faucet.sidecoo.com", custom_domain = true }]
+
+[vars]
+CHAIN_ID = "97"
+DRIP_AMOUNT_WEI = "2000000000000000"
+MIN_RECIPIENT_BALANCE_WEI = "1500000000000000"
+MIN_FAUCET_RESERVE_WEI = "2500000000000000"
+MAX_IP_DRIPS_PER_HOUR = "4"
+PRIMARY_RPC_URL = "https://data-seed-prebsc-1-s1.bnbchain.org:8545"
+FALLBACK_RPC_URL = "https://bsc-testnet-rpc.publicnode.com"
+ALLOWED_ORIGINS = "https://callbook.sidecoo.com,https://callbook-exchange.pages.dev,http://localhost:5173,http://127.0.0.1:4173,http://127.0.0.1:5173"

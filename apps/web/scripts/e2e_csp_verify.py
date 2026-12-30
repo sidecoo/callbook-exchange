@@ -1,15 +1,17 @@
 #!/usr/bin/env python3
-"""Real headless Chromium E2E verification under production public/_headers CSP + COOP/COEP.
+"""Real headless Chromium E2E verification under production public/_headers CSP + COOP/COEP (v6).
 
 Serves apps/web/dist/ with the exact headers parsed from apps/web/public/_headers, then verifies:
 1. window.crossOriginIsolated === true and SharedArrayBuffer is available.
-2. Live Chain-97 Proofs tab renders by default, live KMS public-decrypt re-verification
-   returns EXACT 6/6 MATCH, and live BNB_ACL_HOST query returns owner=true, auditor=true, stranger=false.
-3. Trading Desk (BSC Testnet mode) with an injected read-only mock EIP-1193 wallet on chain 97:
-   - Clicking "Initialize @zama-fhe/sdk (Chain 97)" downloads real Zama FHE keys from S3 & verifies
-     via Sepolia RPC with ZERO CSP violations.
-   - Clicking "Encrypt & Submit" runs real browser Web Worker TFHE encryption and generates a
-     valid submitBuy calldata payload (intercepted before broadcast; zero chain txs sent).
+2. Trade tab renders by default with the v6 product hero ("Trade size without showing size. Try to break it."),
+   auto-loaded Chain-97 live infrastructure telemetry (no "Click Refresh"), and Crack This Order challenge.
+3. Crack It tab: v5 130-80=50 subtraction demo + v6 guess form + owner receipt reveal.
+4. Proofs tab: Rolling Price-Ladder Discovery table, 1-Bit Best-Execution Attester proof,
+   8-Probe Live BNB_ACL_HOST Isolation Matrix, Attempt Unauthorized Decrypt (NotEntitledError),
+   Live KMS Public Decryption (EXACT 6/6 MATCH), and Forensic Diff (0 bytes delta).
+5. How It Works tab: ConfidentialTokenWrappersRegistry live check (REGISTRY VERIFIED).
+6. Trading Desk under Trade tab with injected mock EIP-1193 wallet on Chain 97:
+   - Initializes @zama-fhe/sdk with ZERO CSP violations and generates real submitBuy calldata in browser WASM.
 """
 
 from __future__ import annotations
@@ -104,7 +106,6 @@ def main() -> int:
             context = browser.new_context(viewport={"width": 1280, "height": 900})
             page = context.new_page()
 
-            # Inject a read-only mock EIP-1193 wallet on Chain 97 that intercepts eth_sendTransaction
             page.add_init_script(
                 """
                 window.__interceptedTxs = [];
@@ -147,40 +148,50 @@ def main() -> int:
             assert iso["isolated"] is True, "crossOriginIsolated must be true"
             assert iso["sab"] is True, "SharedArrayBuffer must be available"
 
-            # 2. Verify Live Chain-97 Proofs default tab + on-chain owner attribution + live KMS public decrypt + live ACL
-            page.get_by_role("heading", name="Live BSC Testnet (Chain 97) On-Chain Proofs").wait_for(timeout=10_000)
-            page.get_by_role("button", name="Refresh Live Chain 97 Counters").click()
-            page.get_by_text("Total on-chain nOrders=").wait_for(timeout=30_000)
-            print("[e2e] Live on-chain owner attribution counters refreshed")
+            # 2. Verify Trade default tab + v6 hero + auto-synced Chain-97 state
+            page.get_by_role("heading", name="Trade size without showing size. Try to break it.").wait_for(timeout=10_000)
+            page.get_by_text("Synced live Chain 97 Batch").wait_for(timeout=25_000)
+            print("[e2e] Default Trade tab rendered and auto-synced live Chain-97 ladder")
+
+            # 3. Verify Crack It tab
+            page.get_by_role("tab", name="Crack It").click()
+            page.get_by_role("button", name="Run v5 Subtraction").click()
+            page.get_by_text("EXACT EXTRACTION CONFIRMED").wait_for(timeout=5_000)
+            page.get_by_placeholder("e.g. 250").fill("250")
+            page.get_by_role("button", name="Try to Crack It").click()
+            page.get_by_text("Public Feasibility Check for Guess = 250 lots").wait_for(timeout=5_000)
+            print("[e2e] Crack It v5 vs v6 challenge verified")
+
+            # 4. Verify Proofs tab: 8-Probe ACL + Attempt Unauthorized Decrypt + KMS 6/6 + Forensic Diff
+            page.get_by_role("tab", name="Proofs").click()
+            page.get_by_role("button", name="Run 8-Probe Live ACL Matrix (Zero Wallet)").click()
+            page.get_by_text("EXPIRY = 0 (PASS)").wait_for(timeout=25_000)
+            print("[e2e] 8-Probe Live BNB_ACL_HOST Isolation Matrix passed")
+
+            page.get_by_role("button", name="Attempt Unauthorized Decrypt (Live Check)").click()
+            page.get_by_text("BLOCKED BY ON-CHAIN ACL (NotEntitledError)").wait_for(timeout=20_000)
+            print("[e2e] Live Attempt Unauthorized Decrypt blocked by BNB_ACL_HOST")
 
             t_kms = time.time()
             page.get_by_role("button", name="Re-Verify Live KMS Public Decryption (Zero Wallet)").first.click()
             page.get_by_text("EXACT 6/6 MATCH").wait_for(timeout=45_000)
-            print(f"[e2e] Batch #3 live KMS public-decrypt verified in {time.time() - t_kms:.1f}s")
+            print(f"[e2e] Live KMS public-decrypt verified in {time.time() - t_kms:.1f}s")
 
-            page.get_by_role("button", name="Query Live BNB_ACL_HOST (Zero Wallet)").click()
-            page.get_by_text("Stranger (0x10C2").wait_for(timeout=20_000)
-            print("[e2e] Live BNB_ACL_HOST query passed")
-
-            # 2b. Verify Live On-Chain Forensic Diff (0 bytes calldata delta across different size/price orders)
             page.get_by_role("button", name="Run Live Forensic Diff (Zero Wallet)").click()
             page.get_by_text("0 bytes delta (IDENTICAL)").wait_for(timeout=25_000)
             print("[e2e] Live On-Chain Forensic Diff confirmed 0-byte calldata delta")
 
-            # 2c. Verify Visibility & Readiness -> ConfidentialTokenWrappersRegistry live check
-            page.get_by_role("tab", name="Visibility & Readiness").click()
+            # 5. Verify How It Works -> Wrapper Registry live check
+            page.get_by_role("tab", name="How It Works").click()
             page.get_by_role("button", name="Verify Wrappers On-Chain (Zero Wallet)").click()
             page.get_by_text("REGISTRY VERIFIED (LIVE TRUE)").wait_for(timeout=25_000)
             print("[e2e] Live ConfidentialTokenWrappersRegistry check passed")
 
-            # 3. Switch to Trading Desk (already Chain 97 mode) -> connect wallet -> load state -> verify preloaded/init SDK -> Encrypt order
-            page.get_by_role("tab", name="Trading Desk").click()
+            # 6. Switch back to Trade -> connect mock wallet -> browser WASM FHE encrypt + submitBuy
+            page.get_by_role("tab", name="Trade").click()
             page.get_by_role("button", name="Connect Wallet").click()
-            page.get_by_role("button", name="Read Chain 97 State").click()
-            page.get_by_text("Loaded live chain 97 Batch").wait_for(timeout=20_000)
 
             t_init = time.time()
-            # Background preload may already be ready or warming; wait for Ready on Chain 97 or trigger manual init if still unloaded
             init_btn = page.get_by_role("button", name="Initialize @zama-fhe/sdk (Chain 97)")
             if init_btn.count() > 0 and init_btn.is_visible() and init_btn.is_enabled():
                 init_btn.click()
@@ -202,7 +213,7 @@ def main() -> int:
         assert len(csp_violations) == 0, f"CSP violations detected: {csp_violations}"
         assert len(console_errors) == 0, f"Console errors detected: {console_errors}"
         assert len(intercepted_txs) == 1 and intercepted_txs[0]["data"].startswith("0x")
-        print("=== E2E CSP + BROWSER ENCRYPTION + LIVE KMS VERIFICATION PASSED (0 CSP / 0 CONSOLE ERRORS) ===")
+        print("=== V6 E2E CSP + BROWSER ENCRYPTION + 8-PROBE ACL + LIVE KMS PASSED (0 CSP / 0 CONSOLE ERRORS) ===")
         return 0
     finally:
         httpd.shutdown()

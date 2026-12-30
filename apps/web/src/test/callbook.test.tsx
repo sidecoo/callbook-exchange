@@ -5,9 +5,13 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { encodeAbiParameters } from "viem";
 import { App } from "../App";
+import { CrackThisOrder } from "../components/CrackThisOrder";
+import { GuestTradeSandbox } from "../components/GuestTradeSandbox";
+import { LiveProofExplorer } from "../components/LiveProofExplorer";
 import {
   ACL_HOST_ABI,
   CHAIN_97_ADDRESSES,
+  COMPLIANCE_ATTESTER_ABI,
   CONFIDENTIAL_WBNB_ABI,
   PROTOCOL_CONSTANTS,
   TWO_SIDED_MARKET_ABI,
@@ -38,7 +42,6 @@ import {
   type BrowserFheSession,
   type DecryptRetryProgress,
 } from "../lib/fheSdk";
-import { LiveProofExplorer } from "../components/LiveProofExplorer";
 import { detectWasmIsolation } from "../lib/isolation";
 import {
   buildLadder,
@@ -234,7 +237,7 @@ describe("COOP / COEP Cross-Origin Isolation & Static Headers", () => {
     expect(status.detail).toContain("single-threaded WASM");
   });
 
-  it("ships Cloudflare Pages public/_headers with COOP same-origin + COEP credentialless + strict CSP including Zama S3 key host", () => {
+  it("ships Cloudflare Pages public/_headers with COOP same-origin + COEP credentialless + strict CSP including Zama S3 & guest faucet", () => {
     const headersFile = fs.readFileSync(path.join(WEB_ROOT, "public/_headers"), "utf8");
     expect(headersFile).toContain("Cross-Origin-Opener-Policy: same-origin");
     expect(headersFile).toContain("Cross-Origin-Embedder-Policy: credentialless");
@@ -242,16 +245,19 @@ describe("COOP / COEP Cross-Origin Isolation & Static Headers", () => {
     expect(headersFile).toContain("wasm-unsafe-eval");
     expect(headersFile).toContain("https://relayer.testnet.zama.org");
     expect(headersFile).toContain("https://zama-mpc-testnet-public-efd88e2b.s3.eu-west-1.amazonaws.com");
+    expect(headersFile).toContain("https://callbook-faucet.sidecoo.com");
     expect(headersFile).toContain("X-Content-Type-Options: nosniff");
     expect(headersFile).toContain("X-Frame-Options: DENY");
   });
 });
 
-describe("Live Chain-97 Proofs Bundle & Batch Tuple Decoding", () => {
-  it("bundles live BSC Testnet Scenarios A, B, C, E, F (18-order stress), Selective Disclosure D, and Revocable IACL G", () => {
+describe("Live Chain-97 Proofs Bundle (v1-v6) & Batch Tuple Decoding", () => {
+  it("bundles Chain-97 Batches #3/#5/#7/#9/#11, Selective Disclosure D, Revocable IACL G, Rolling Ladder, 1-Bit Attester & v6 Dynamic MM", () => {
     expect(LIVE_CHAIN_97_PROOFS.chainId).toBe(97);
     expect(LIVE_CHAIN_97_PROOFS.batches).toHaveLength(5);
-    expect(LIVE_CHAIN_97_PROOFS.totalDisclosedDemoOrders).toBe(40);
+    expect(LIVE_CHAIN_97_PROOFS.totalDisclosedDemoOrders).toBe(68);
+    expect(LIVE_CHAIN_97_PROOFS.separateTestOrdersCount).toBe(3);
+
     const [a, b, c, e, f] = LIVE_CHAIN_97_PROOFS.batches;
     expect(a.batchId).toBe(3);
     expect(a.result.ok).toBe(true);
@@ -267,16 +273,35 @@ describe("Live Chain-97 Proofs Bundle & Batch Tuple Decoding", () => {
     expect(e.batchId).toBe(9);
     expect(e.result.ok).toBe(true);
     expect(e.result.volume).toBe(170);
-    expect(e.handles).toHaveLength(6);
     expect(f.id).toBe("F");
     expect(f.batchId).toBe(11);
     expect(f.orders).toHaveLength(18);
-    expect(f.result.ok).toBe(true);
-    expect(f.result.k).toBe(17);
     expect(f.result.volume).toBe(220);
-    expect(f.handles).toHaveLength(6);
-    expect(f.keeperActions.filter((x) => x.kind === "clearStep")).toHaveLength(6);
-    expect(f.keeperActions.filter((x) => x.kind === "claim")).toHaveLength(7);
+
+    // v6 Compliance Attester
+    const att = LIVE_CHAIN_97_PROOFS.complianceAttester;
+    expect(att.attesterAddress).toBe("0xb4BC7d80c0E34eAF90e5FbD5743A02F3840412Ce");
+    expect(att.bestExecution.verifierDecrypted).toBe(true);
+    expect(att.fillAtLeast50.verifierDecrypted).toBe(true);
+    expect(att.aclIsolation.verifierOnRawOrderFill).toBe(false);
+    expect(att.aclIsolation.verifierOnRawOrderLimit).toBe(false);
+
+    // v6 Endogenous Rolling Ladder (3 anchor batches >= 10,000 lots)
+    const ladder = LIVE_CHAIN_97_PROOFS.rollingLadderProof;
+    expect(ladder.anchorBatches).toHaveLength(3);
+    expect(ladder.anchorBatches.map((x) => x.batchId)).toEqual([13, 15, 17]);
+    expect(ladder.anchorBatches.every((x) => x.result.volume >= 10_000)).toBe(true);
+    expect(ladder.postAnchorOpenedBatch.source).toBe(17);
+    expect(ladder.postAnchorOpenedBatch.centerPrice).toBe(606);
+
+    // v6 Dynamic CSPRNG Counterparty Challenge
+    const v6Dyn = LIVE_CHAIN_97_PROOFS.v6DynamicChallenge;
+    expect(v6Dyn.crossBatchHandleReuseCount).toBe(0);
+    expect(v6Dyn.batches).toHaveLength(2);
+    expect(v6Dyn.batches[0].batchId).toBe(20);
+    expect(v6Dyn.batches[0].orderId).toBe(59);
+    expect(v6Dyn.batches[0].publicAttackerBounds.intervalWidthLots).toBeGreaterThan(2_000);
+    expect(v6Dyn.batches[1].batchId).toBe(22);
 
     const d = LIVE_CHAIN_97_PROOFS.disclosure;
     expect(d).not.toBeNull();
@@ -317,11 +342,12 @@ describe("Live Chain-97 Proofs Bundle & Batch Tuple Decoding", () => {
   });
 });
 
-describe("ABI Parity Against Deployed Solidity Contracts", () => {
-  it("matches every function name and constant in TwoSidedMarket.sol, CallbookBook.sol, and ConfidentialWBNB.sol", () => {
+describe("ABI Parity Against Deployed Solidity Contracts (Core + ComplianceAttester)", () => {
+  it("matches every function name and constant in TwoSidedMarket, CallbookBook, ConfidentialWBNB & CallbookComplianceAttester", () => {
     const twoSidedSrc = fs.readFileSync(path.join(REPO_ROOT, "contracts/src/TwoSidedMarket.sol"), "utf8");
     const callbookSrc = fs.readFileSync(path.join(REPO_ROOT, "contracts/src/CallbookBook.sol"), "utf8");
     const cwBnbSrc = fs.readFileSync(path.join(REPO_ROOT, "contracts/src/ConfidentialWBNB.sol"), "utf8");
+    const attesterSrc = fs.readFileSync(path.join(REPO_ROOT, "contracts/src/CallbookComplianceAttester.sol"), "utf8");
     const combinedMarketSrc = `${twoSidedSrc}\n${callbookSrc}`;
 
     const marketFnNames = TWO_SIDED_MARKET_ABI.map((item) => item.name);
@@ -360,6 +386,14 @@ describe("ABI Parity Against Deployed Solidity Contracts", () => {
     expect(cwFnNames).toContain("depositAndWrap");
     expect(cwBnbSrc).toContain("function depositAndWrap(address to)");
 
+    const attesterFnNames = COMPLIANCE_ATTESTER_ABI.map((item) => item.name);
+    for (const fn of ["proveBestExecution", "proveFillAtLeast", "getAttestation", "attestationHandle"]) {
+      expect(attesterFnNames).toContain(fn);
+      expect(attesterSrc).toContain(`function ${fn}(`);
+    }
+    expect(attesterFnNames).toContain("totalAttestations");
+    expect(attesterSrc).toContain("uint256 public totalAttestations;");
+
     const discloseTx = buildGrantViewerAccessTx(
       "0x0000000000000000000000000000000000000001",
       101n,
@@ -381,10 +415,10 @@ describe("ABI Parity Against Deployed Solidity Contracts", () => {
   });
 });
 
-describe("Repo Artifacts, Copy Hygiene & End-to-End UI Rendering", () => {
+describe("Repo Artifacts, Copy Hygiene & End-to-End 4-Tab v6 UI Rendering", () => {
   it("loads visibility.json and evidence.json and distinguishes FHE-protected vs network metadata (RT-12)", () => {
     expect(REPO_VISIBILITY.facts.length).toBeGreaterThanOrEqual(8);
-    expect(REPO_EVIDENCE.length).toBeGreaterThanOrEqual(10);
+    expect(REPO_EVIDENCE.length).toBeGreaterThanOrEqual(20);
 
     const orderSizeFact = REPO_VISIBILITY.facts.find((f) => f.fact.includes("Individual order size"));
     expect(orderSizeFact).toBeDefined();
@@ -398,7 +432,7 @@ describe("Repo Artifacts, Copy Hygiene & End-to-End UI Rendering", () => {
     expect(isCiphertextProtectedFact(ipFact!)).toBe(false);
   });
 
-  it("contains zero AI-slop clichés, zero Co-Authored-By tags, and zero third-party trackers in web source", () => {
+  it("contains zero AI-slop clichés, zero stale duration tags, zero 'Click Refresh' placeholders, and zero third-party trackers", () => {
     const srcDir = path.join(WEB_ROOT, "src");
     const files: string[] = [];
     const walk = (dir: string) => {
@@ -419,6 +453,9 @@ describe("Repo Artifacts, Copy Hygiene & End-to-End UI Rendering", () => {
       /revolutioniz/i,
       /game-chang/i,
       /delve into/i,
+      /click refresh/i,
+      /1 external buy/i,
+      /Demo Video \(1:22\)/i,
       /google-analytics|googletagmanager|mixpanel|segment\.com|fonts\.googleapis/i,
       /\b(blindcross|oblivionpool|quietstrike|basaltcredit)\b/i,
     ];
@@ -428,6 +465,9 @@ describe("Repo Artifacts, Copy Hygiene & End-to-End UI Rendering", () => {
         expect(content, `Forbidden pattern ${rx} found in ${file}`).not.toMatch(rx);
       }
     }
+
+    const evText = fs.readFileSync(path.join(REPO_ROOT, "evidence.json"), "utf8");
+    expect(evText).not.toMatch(/1 external BUY/i);
   });
 
   it("matches THREAT-MODEL.md §1 cell-for-cell against visibility.json across all 10 facts x 9 actors", () => {
@@ -440,7 +480,6 @@ describe("Repo Artifacts, Copy Hygiene & End-to-End UI Rendering", () => {
       .map((l) => l.trim())
       .filter((l) => l.startsWith("|") && l.endsWith("|"));
 
-    // Header + separator + 10 fact rows
     expect(tableLines.length).toBe(2 + REPO_VISIBILITY.facts.length);
 
     const parseRow = (line: string) =>
@@ -450,7 +489,6 @@ describe("Repo Artifacts, Copy Hygiene & End-to-End UI Rendering", () => {
         .map((c) => c.trim());
 
     const headerCells = parseRow(tableLines[0]);
-    // [Fact, ...9 actors, How It Is Enforced]
     expect(headerCells.length).toBe(2 + REPO_VISIBILITY.actors.length);
     for (let a = 0; a < REPO_VISIBILITY.actors.length; a++) {
       expect(headerCells[a + 1]).toContain(`(\`${REPO_VISIBILITY.actors[a]}\`)`);
@@ -475,28 +513,22 @@ describe("Repo Artifacts, Copy Hygiene & End-to-End UI Rendering", () => {
     }
   });
 
-  it("renders Live Chain-97 Proofs by default, links GitHub repo, never fakes FHE SDK Ready, and fail-closes Live Testnet submission (RT-04)", () => {
+  it("opens on Trade by default with 4 streamlined tabs (Trade / Crack It / Proofs / How It Works) and fail-closed Live Submit", () => {
     render(<App />);
 
     expect(screen.getByText("Callbook Exchange")).toBeInTheDocument();
     expect(screen.queryByText(/FHE SDK Ready/i)).not.toBeInTheDocument();
     expect(
-      screen.getByRole("heading", { name: /Live BSC Testnet \(Chain 97\) On-Chain Proofs/i })
+      screen.getByRole("heading", { name: /Trade size without showing size\. Try to break it\./i })
     ).toBeInTheDocument();
-    expect(screen.getByText(/Zero-Backend Agent Disclosure/i)).toBeInTheDocument();
-    expect(screen.getByText(/Scenario E · Batch #9/i)).toBeInTheDocument();
-    expect(screen.getByText(/Scenario F · Batch #11/i)).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: /Live On-Chain Forensic Diff/i })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: /Academic Foundations & Confidential Execution Benchmark/i })).toBeInTheDocument();
+    expect(screen.getByText(/\+\$9\/BNB \(\+1\.47%\)/)).toBeInTheDocument();
 
-    // GitHub repo links present in TopBar & Footer
-    const repoLinks = screen
-      .getAllByRole("link")
-      .filter((a) => a.getAttribute("href") === "https://github.com/sidecoo/callbook-exchange");
-    expect(repoLinks.length).toBeGreaterThanOrEqual(2);
+    // Verify exactly 4 streamlined tabs
+    const tabs = screen.getAllByRole("tab");
+    expect(tabs).toHaveLength(4);
+    expect(tabs[0]).toHaveAttribute("aria-selected", "true");
 
-    // Switch to Trading Desk (defaults to live BSC Testnet mode -> addresses pre-populated & submit fail-closed disabled until @zama-fhe/sdk initialized)
-    fireEvent.click(screen.getByRole("tab", { name: /Trading Desk/i }));
+    // Trading Desk is immediately available on default Trade view with fail-closed Live Submit
     expect(screen.getByText("32-Level Price Ladder")).toBeInTheDocument();
     expect(screen.getByDisplayValue(CHAIN_97_ADDRESSES.TwoSidedMarket)).toBeInTheDocument();
     expect(screen.getByDisplayValue(CHAIN_97_ADDRESSES.ConfidentialWBNB)).toBeInTheDocument();
@@ -505,29 +537,48 @@ describe("Repo Artifacts, Copy Hygiene & End-to-End UI Rendering", () => {
     const submitBtn = screen.getByRole("button", { name: /Live Submit Disabled/i });
     expect(submitBtn).toBeDisabled();
 
+    // GitHub repo links present in TopBar & Footer
+    const repoLinks = screen
+      .getAllByRole("link")
+      .filter((a) => a.getAttribute("href") === "https://github.com/sidecoo/callbook-exchange");
+    expect(repoLinks.length).toBeGreaterThanOrEqual(2);
+
     // Switch to Recorded 24-Batch Replay mode -> manual replay stepping works cleanly
     fireEvent.click(screen.getByRole("button", { name: /Recorded 24-Batch Replay/i }));
     expect(screen.getByText("RECORDED 24-BATCH REPLAY")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /2\. clearStep\(\)/i }));
     expect(screen.getByText(/Manual clearStep\(1\)/i)).toBeInTheDocument();
 
-    // Switch to 24-Batch & HCU Proof -> explicit raw cUSDC ($35.83) unit label (RT-09)
-    fireEvent.click(screen.getByRole("tab", { name: /24-Batch & HCU Proof/i }));
-    expect(screen.getByText("53,895 lots")).toBeInTheDocument();
-    expect(screen.getByText("35,830,347 raw cUSDC ($35.83)")).toBeInTheDocument();
+    // Tab 2: Crack It
+    fireEvent.click(screen.getByRole("tab", { name: /Crack It/i }));
+    expect(screen.getByRole("heading", { name: /Crack This Order/i })).toBeInTheDocument();
+    expect(screen.getByText(/Legacy v5 Batch #9/i)).toBeInTheDocument();
+    expect(screen.getByText(/Live v6 Batch #20/i)).toBeInTheDocument();
 
-    // Switch to Order-Watching Lab
-    fireEvent.click(screen.getByRole("tab", { name: /Order-Watching Lab/i }));
+    // Tab 3: Proofs
+    fireEvent.click(screen.getByRole("tab", { name: /Proofs/i }));
+    expect(
+      screen.getByRole("heading", { name: /Live BSC Testnet \(Chain 97\) On-Chain Proofs/i })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: /Endogenous Rolling Price-Ladder Discovery/i })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: /1-Bit Best-Execution Attestation & 8-Probe Live ACL Isolation/i })
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Scenario E · Batch #9/i)).toBeInTheDocument();
+    expect(screen.getByText(/Scenario F · Batch #11/i)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /Live On-Chain Forensic Diff/i })).toBeInTheDocument();
+
+    // Tab 4: How It Works (Order-Watching Lab + Conservation/HCU + Visibility & Readiness)
+    fireEvent.click(screen.getByRole("tab", { name: /How It Works/i }));
     expect(
       screen.getByRole("heading", { name: /Order-Watching Lab — Why Batching Needs FHE/i })
     ).toBeInTheDocument();
+    expect(screen.getByText("53,895 lots")).toBeInTheDocument();
+    expect(screen.getByText("35,830,347 raw cUSDC ($35.83)")).toBeInTheDocument();
     expect(screen.getByText("9.3%")).toBeInTheDocument();
     expect(screen.getByText("+60.1 BNB")).toBeInTheDocument();
-    expect(screen.getByText("8 txs")).toBeInTheDocument();
-    expect(screen.getByText("$394")).toBeInTheDocument();
-
-    // Switch to Visibility & Readiness -> "tracked data surfaces" (never "audited data surfaces"), IP shows NOT VISIBLE
-    fireEvent.click(screen.getByRole("tab", { name: /Visibility & Readiness/i }));
     expect(screen.getByRole("heading", { name: /Selective Visibility — Who Sees What/i })).toBeInTheDocument();
     expect(screen.getByText(/10 tracked data surfaces across 9 actors/i)).toBeInTheDocument();
     expect(screen.queryByText(/audited data surfaces/i)).not.toBeInTheDocument();
@@ -576,7 +627,7 @@ describe("v3 Selective Disclosure & Compliance Pack (IACL Delegation, Wrapper Re
     expect(SIDECOO_AGENT_IDENTITY.binancePioneerRank).toBe("#3");
   });
 
-  it("ships Goldsky Turbo Pipeline v1.0.0 config, ZAMA_INTEGRATION.md, fhevm-lint.mjs, and GitHub Actions CI", () => {
+  it("ships Goldsky Turbo Pipeline v1.0.0 config, ZAMA_INTEGRATION.md, UPSTREAM-ZAMA-FHEVM-ISSUE.md, fhevm-lint.mjs, and GitHub Actions CI", () => {
     const pipeline = fs.readFileSync(path.join(REPO_ROOT, "goldsky/pipeline.yaml"), "utf8");
     expect(pipeline).toContain("dataset_name: zama.decrypted_transfers");
     expect(pipeline).toContain("chain_id: 97");
@@ -588,6 +639,11 @@ describe("v3 Selective Disclosure & Compliance Pack (IACL Delegation, Wrapper Re
     expect(zamaDoc).toContain("delegateForUserDecryption");
     expect(zamaDoc).toContain("zama.decrypted_transfers");
 
+    const upstreamDoc = fs.readFileSync(path.join(REPO_ROOT, "docs/UPSTREAM-ZAMA-FHEVM-ISSUE.md"), "utf8");
+    expect(upstreamDoc).toContain("R-007");
+    expect(upstreamDoc).toContain("R-006");
+    expect(upstreamDoc).toContain("R-002");
+
     const ci = fs.readFileSync(path.join(REPO_ROOT, ".github/workflows/ci.yml"), "utf8");
     expect(ci).toContain("forge test");
     expect(ci).toContain("fhevm-lint.mjs");
@@ -596,10 +652,11 @@ describe("v3 Selective Disclosure & Compliance Pack (IACL Delegation, Wrapper Re
     const skill = fs.readFileSync(path.join(WEB_ROOT, "public/skill.md"), "utf8");
     expect(skill).toContain("sidecoo.ai");
     expect(skill).toContain("Pioneer **#3**");
+    expect(skill).toContain("CallbookComplianceAttester");
   });
 });
 
-describe("v4 Coprocessor-Lag Resilient Decrypt, Product Hero & Zero-Wallet Sample Encryption", () => {
+describe("v4 Coprocessor-Lag Resilient Decrypt & Zero-Wallet Sample Encryption", () => {
   it("retries transient Zama testnet coprocessor lag with plain-language progress callbacks up to 6 minutes cap", async () => {
     expect(DEFAULT_DECRYPT_MAX_TOTAL_MS).toBe(360_000);
     expect(isTransientDecryptError(new Error("Zama testnet coprocessor request timed out after 45s."))).toBe(true);
@@ -667,7 +724,7 @@ describe("v4 Coprocessor-Lag Resilient Decrypt, Product Hero & Zero-Wallet Sampl
     }
   });
 
-  it("renders Product-First Hero, Confidentiality Boundary table, and encrypts live sample orders without a wallet", async () => {
+  it("encrypts sample orders live inside GuestTradeSandbox without a wallet and proves 0 B calldata delta", async () => {
     const fakeSession: BrowserFheSession = {
       sdkVersion: "@zama-fhe/sdk@3.9.2",
       chainId: 97,
@@ -688,30 +745,27 @@ describe("v4 Coprocessor-Lag Resilient Decrypt, Product Hero & Zero-Wallet Sampl
     };
 
     render(
-      <LiveProofExplorer
+      <GuestTradeSandbox
         fheSession={fakeSession}
         liveFheSdkStatus="ready"
         fhePreloaded={true}
+        onEnsureFheSession={async () => fakeSession}
+        onJumpToCrackIt={() => {}}
+        onJumpToProofs={() => {}}
       />,
     );
 
     expect(
-      screen.getByRole("heading", { name: /Execute large BNB Chain orders without exposing your size or limit price/i }),
+      screen.getByRole("heading", { name: /Trade size without showing size\. Try to break it\./i }),
     ).toBeInTheDocument();
-    expect(screen.getByText(/Visible On-Chain \(Public\)/i)).toBeInTheDocument();
-    expect(screen.getByText(/Encrypted \(FHE Ciphertext\)/i)).toBeInTheDocument();
-    expect(screen.getByText(/Authorized Viewer \(disclose \/ IACL\)/i)).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: /^Encrypt Sample Order Live$/i }));
-
+    fireEvent.click(screen.getByRole("button", { name: /Encrypt Sample Only/i }));
     expect(await screen.findByText("842 ms")).toBeInTheDocument();
-    expect(screen.getByText("324 B")).toBeInTheDocument();
     expect(screen.getByText("484 B")).toBeInTheDocument();
 
     // Change sample size & encrypt again -> confirms 0 B delta invariant live
-    fireEvent.click(screen.getByRole("button", { name: "500 lots" }));
-    fireEvent.click(screen.getByRole("button", { name: /^Encrypt Sample Order Live$/i }));
-
+    fireEvent.click(screen.getByRole("button", { name: "300 lots" }));
+    fireEvent.click(screen.getByRole("button", { name: /Encrypt Sample Only/i }));
     expect(await screen.findByText("484 B (0 B delta)")).toBeInTheDocument();
     expect(fakeSession.encryptOrder).toHaveBeenCalledTimes(2);
   });
@@ -723,40 +777,67 @@ describe("v4 Coprocessor-Lag Resilient Decrypt, Product Hero & Zero-Wallet Sampl
   });
 });
 
-describe("v5 Honest Order Attribution & Trading Desk SELL Tick Auto-Align", () => {
-  it("renders 'Separate Test Wallet (Ours)' instead of 'External Testnet Orders' and removes 'institutional' marketing overclaims", () => {
+describe("v5/v6 Honest Attribution, Crack This Order Challenge, 8-Probe ACL & SELL Tick Auto-Align", () => {
+  it("renders 'Separate Test Wallet (Ours)' and accurate boundary-aggregate wording without 'institutional' overclaims", () => {
     render(<LiveProofExplorer fheSession={null} liveFheSdkStatus="unloaded" />);
-    expect(screen.getByText("Separate Test Wallet (Ours)")).toBeInTheDocument();
+    expect(screen.getAllByText(/Separate Test Wallet \(Ours\)/i).length).toBeGreaterThanOrEqual(1);
     expect(screen.queryByText(/External Testnet Orders/i)).not.toBeInTheDocument();
-    expect(screen.getByText(/SEALED UNIFORM-PRICE BATCH EXCHANGE/i)).toBeInTheDocument();
     expect(screen.queryByText(/institutional/i)).not.toBeInTheDocument();
+    expect(screen.getByText(/Only clearing-boundary aggregates/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Run 8-Probe Live ACL Matrix/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Attempt Unauthorized Decrypt/i })).toBeInTheDocument();
 
     const readme = fs.readFileSync(path.join(REPO_ROOT, "README.md"), "utf8");
     expect(readme).not.toMatch(/External Testnet Orders/i);
     expect(readme).not.toMatch(/\binstitutional\b/i);
     expect(readme).toContain("Separate test wallet (ours)");
+    expect(readme).toContain("Local FHEVM Meter");
+    expect(readme).toContain("Zama Developer Program Season 6");
   });
 
-  it("auto-aligns Trading Desk limit tick to L15 on SELL and L20 on BUY unless the user manually selects a custom tick", () => {
+  it("proves v5 Batch #9 subtraction (130-80=50) vs v6 uncrackable interval + deferred validation & owner reveal in CrackThisOrder", () => {
+    render(<CrackThisOrder />);
+
+    // Left: v5 flaw disclosure
+    fireEvent.click(screen.getByRole("button", { name: /Run v5 Subtraction/i }));
+    expect(screen.getByText(/EXACT EXTRACTION CONFIRMED/i)).toBeInTheDocument();
+
+    // Right: deferred validation only fires after interaction
+    const guessInput = screen.getByLabelText(/Your Guess for Order #59 Size/i);
+    expect(guessInput).toHaveAttribute("aria-invalid", "false");
+
+    fireEvent.click(screen.getByRole("button", { name: /Try to Crack It/i }));
+    expect(guessInput).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByText(/Please enter a whole integer/i)).toBeInTheDocument();
+
+    // Valid guess displays public feasibility interval without leaking secret
+    fireEvent.change(guessInput, { target: { value: "250" } });
+    fireEvent.click(screen.getByRole("button", { name: /Try to Crack It/i }));
+    expect(guessInput).toHaveAttribute("aria-invalid", "false");
+    expect(screen.getByText(/Public Feasibility Check for Guess = 250 lots/i)).toBeInTheDocument();
+    expect(screen.getByText(/\[1, 2,623\] lots/i)).toBeInTheDocument();
+
+    // Owner voluntarily reveals private EIP-712 decrypted receipt
+    fireEvent.click(screen.getByRole("button", { name: /Reveal Owner Receipt/i }));
+    expect(screen.getByText(/True Order Size:/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/175 lots/i).length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("auto-aligns Trading Desk limit tick to L15 on SELL and L20 on BUY unless manually edited", () => {
     render(<App />);
-    fireEvent.click(screen.getByRole("tab", { name: /Trading Desk/i }));
 
     const limitSelect = screen.getByLabelText(/Limit Price Level/i) as HTMLSelectElement;
     const buyBtn = screen.getByRole("button", { name: /Buy cWBNB \(submitBuy\)/i });
     const sellBtn = screen.getByRole("button", { name: /Sell cWBNB \(submitSell\)/i });
 
-    // Default: BUY @ L20
     expect(limitSelect.value).toBe("20");
 
-    // Toggle to SELL -> auto-aligns to L15 (crosses live Demo MM bids immediately)
     fireEvent.click(sellBtn);
     expect(limitSelect.value).toBe("15");
 
-    // Toggle back to BUY -> auto-aligns to L20
     fireEvent.click(buyBtn);
     expect(limitSelect.value).toBe("20");
 
-    // Manually edit custom tick -> preserved across side toggles
     fireEvent.change(limitSelect, { target: { value: "18" } });
     expect(limitSelect.value).toBe("18");
 

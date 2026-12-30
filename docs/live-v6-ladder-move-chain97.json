@@ -1,0 +1,313 @@
+{
+  "generatedAt": "2026-12-30T08:08:53.509Z",
+  "chainId": 97,
+  "marketAddress": "0xD0D4DEa970Ff4a908A964d094aCf84D79840301E",
+  "minAnchorVolume": 10000,
+  "initialLatestSettled": 0,
+  "finalLatestSettled": 17,
+  "anchorBatches": [
+    {
+      "name": "Anchor Move #1 (+1% Upward Discovery)",
+      "batchId": 13,
+      "sourceBefore": 0,
+      "ladderId": "0x07eb789fbe727abfe4d452286478a2d94db950e020761ca939d84f55336fdb32",
+      "centerBefore": 600,
+      "pricesBefore": [
+        552,
+        600,
+        645
+      ],
+      "result": {
+        "ok": true,
+        "k": 18,
+        "clearingPrice": 606,
+        "volume": 10200,
+        "buyersRationed": true,
+        "priority": 6800,
+        "level": 10200
+      },
+      "latestSettledBefore": 0,
+      "latestSettledAfter": 13,
+      "settleTx": "0xc8a1fe1941f208a9ed1e79771679183160e946af22e06a8763c159da7cef1c9f",
+      "orders": [
+        {
+          "label": "demo-buyer-1",
+          "owner": "0x534DCb2C226949B4E97b2e89de4cF26CB30581a1",
+          "side": "buy",
+          "lots": 3400,
+          "limitLevel": 20,
+          "limitPrice": 612,
+          "orderId": 46,
+          "txHash": "0xf668938a47f54559a258d98893b6d2fe4973645e1192aeb45416a7ce2a213ec7",
+          "blockNumber": 151457480
+        },
+        {
+          "label": "demo-buyer-2",
+          "owner": "0x665f574c0FdcdF76095fA80184E68AbEc2cf6ed0",
+          "side": "buy",
+          "lots": 3400,
+          "limitLevel": 19,
+          "limitPrice": 609,
+          "orderId": 42,
+          "txHash": "0xfc447465510be104394bf5e5fe8982e659cccdba7235363c2efcb121d8a8e415",
+          "blockNumber": 151457480
+        },
+        {
+          "label": "demo-buyer-3",
+          "owner": "0x2036d71836c517C7Ad9E37EBDFdd0252093a905D",
+          "side": "buy",
+          "lots": 3400,
+          "limitLevel": 18,
+          "limitPrice": 606,
+          "orderId": 41,
+          "txHash": "0x36130c6f575080d171cb09aec15afe69ab86c4b6b658335d16114f2a02f6d543",
+          "blockNumber": 151457480
+        },
+        {
+          "label": "demo-seller-1",
+          "owner": "0xfEef636626cB6446d4a158aDD3F938bA61Ae6F80",
+          "side": "sell",
+          "lots": 3400,
+          "limitLevel": 16,
+          "limitPrice": 600,
+          "orderId": 44,
+          "txHash": "0x32013f60d1ac08cf5e99e34738d022f8e854064c6d45f945c2cb08fac588b0f5",
+          "blockNumber": 151457480
+        },
+        {
+          "label": "demo-seller-2",
+          "owner": "0x8145d89A6bae021D746676c8a91717F880164671",
+          "side": "sell",
+          "lots": 3400,
+          "limitLevel": 17,
+          "limitPrice": 603,
+          "orderId": 45,
+          "txHash": "0xcff6d73e8e043fab968b87768a37b3442e184f554f423ddb4123e5b6041577ad",
+          "blockNumber": 151457480
+        },
+        {
+          "label": "demo-seller-3",
+          "owner": "0xDFCE3eE19AF68F928277E9322A9b360A621bA663",
+          "side": "sell",
+          "lots": 3400,
+          "limitLevel": 18,
+          "limitPrice": 606,
+          "orderId": 43,
+          "txHash": "0x7d469f38f5bed7c6636958f52afc39b63566db3ede0c70ae4d793d39e60a49ee",
+          "blockNumber": 151457480
+        }
+      ]
+    },
+    {
+      "name": "Anchor Move #2 (+1% Continued Upward Discovery)",
+      "batchId": 15,
+      "sourceBefore": 13,
+      "ladderId": "0x8e35a67a6f83d3d0204b148b60daa65d903043c26912d2ea68d5134bae974aae",
+      "centerBefore": 606,
+      "pricesBefore": [
+        558,
+        606,
+        651
+      ],
+      "result": {
+        "ok": true,
+        "k": 18,
+        "clearingPrice": 612,
+        "volume": 10500,
+        "buyersRationed": true,
+        "priority": 7000,
+        "level": 10500
+      },
+      "latestSettledBefore": 13,
+      "latestSettledAfter": 15,
+      "settleTx": "0xac2dac683d5b68e9e292250b1354e1a581667933219d59399ff48a9a438d10dc",
+      "orders": [
+        {
+          "label": "demo-buyer-1",
+          "owner": "0x534DCb2C226949B4E97b2e89de4cF26CB30581a1",
+          "side": "buy",
+          "lots": 3500,
+          "limitLevel": 20,
+          "limitPrice": 618,
+          "orderId": 47,
+          "txHash": "0x2b4a7790d723ce52372ff2b2583e33cc8353b470703df57d99479a820b7f5dc8",
+          "blockNumber": 151457911
+        },
+        {
+          "label": "demo-buyer-2",
+          "owner": "0x665f574c0FdcdF76095fA80184E68AbEc2cf6ed0",
+          "side": "buy",
+          "lots": 3500,
+          "limitLevel": 19,
+          "limitPrice": 615,
+          "orderId": 50,
+          "txHash": "0x6928c8e58ff62922e1ac92b20cfba3b2a5c7d65adb84a838c08010cd5a012081",
+          "blockNumber": 151457912
+        },
+        {
+          "label": "demo-buyer-3",
+          "owner": "0x2036d71836c517C7Ad9E37EBDFdd0252093a905D",
+          "side": "buy",
+          "lots": 3500,
+          "limitLevel": 18,
+          "limitPrice": 612,
+          "orderId": 48,
+          "txHash": "0x5e2dcc410d6e3daede24d2d46ee9cdf8d8360a8c7411402901189515e83b3cc1",
+          "blockNumber": 151457911
+        },
+        {
+          "label": "demo-seller-1",
+          "owner": "0xfEef636626cB6446d4a158aDD3F938bA61Ae6F80",
+          "side": "sell",
+          "lots": 3500,
+          "limitLevel": 16,
+          "limitPrice": 606,
+          "orderId": 49,
+          "txHash": "0x1be4ff5378df38e4b1144397b7f8e9b995487b1f9597d596a2c03a434c3473ab",
+          "blockNumber": 151457912
+        },
+        {
+          "label": "demo-seller-2",
+          "owner": "0x8145d89A6bae021D746676c8a91717F880164671",
+          "side": "sell",
+          "lots": 3500,
+          "limitLevel": 17,
+          "limitPrice": 609,
+          "orderId": 52,
+          "txHash": "0xc3e8a5d626b72badc935bda874edaad7a3687524214eefa098260362befc6a46",
+          "blockNumber": 151457912
+        },
+        {
+          "label": "demo-seller-3",
+          "owner": "0xDFCE3eE19AF68F928277E9322A9b360A621bA663",
+          "side": "sell",
+          "lots": 3500,
+          "limitLevel": 18,
+          "limitPrice": 612,
+          "orderId": 51,
+          "txHash": "0x02b40bf828257ea05576b1c5c3e17cfc6db77b09a08e6283b0afb48364cb16c6",
+          "blockNumber": 151457912
+        }
+      ]
+    },
+    {
+      "name": "Anchor Move #3 (-1% Downward Reversal Discovery)",
+      "batchId": 17,
+      "sourceBefore": 15,
+      "ladderId": "0x547a4f45916df21a4b67716fbde246f59313bf2d04d1256ebd677b0be83daedb",
+      "centerBefore": 612,
+      "pricesBefore": [
+        564,
+        612,
+        657
+      ],
+      "result": {
+        "ok": true,
+        "k": 14,
+        "clearingPrice": 606,
+        "volume": 10200,
+        "buyersRationed": true,
+        "priority": 6800,
+        "level": 10200
+      },
+      "latestSettledBefore": 15,
+      "latestSettledAfter": 17,
+      "settleTx": "0x8bf8645e4978a818e7c88bb32184e4f98f591a758ecf7896a7937e9d9671a20c",
+      "orders": [
+        {
+          "label": "demo-buyer-1",
+          "owner": "0x534DCb2C226949B4E97b2e89de4cF26CB30581a1",
+          "side": "buy",
+          "lots": 3400,
+          "limitLevel": 16,
+          "limitPrice": 612,
+          "orderId": 53,
+          "txHash": "0x051b740edcdb10eaf25b988ef403c7fd54cdc72af5ba28d52a0159565c627226",
+          "blockNumber": 151458336
+        },
+        {
+          "label": "demo-buyer-2",
+          "owner": "0x665f574c0FdcdF76095fA80184E68AbEc2cf6ed0",
+          "side": "buy",
+          "lots": 3400,
+          "limitLevel": 15,
+          "limitPrice": 609,
+          "orderId": 57,
+          "txHash": "0x96c7378bfbcc1054f4e27ab58b58859599638a20c3e07167f15c3ec7188001a1",
+          "blockNumber": 151458336
+        },
+        {
+          "label": "demo-buyer-3",
+          "owner": "0x2036d71836c517C7Ad9E37EBDFdd0252093a905D",
+          "side": "buy",
+          "lots": 3400,
+          "limitLevel": 14,
+          "limitPrice": 606,
+          "orderId": 58,
+          "txHash": "0x2b2a173998b68ed010320502da3e23eed196587e8ea1ca8e0c89169f98215e76",
+          "blockNumber": 151458336
+        },
+        {
+          "label": "demo-seller-1",
+          "owner": "0xfEef636626cB6446d4a158aDD3F938bA61Ae6F80",
+          "side": "sell",
+          "lots": 3400,
+          "limitLevel": 12,
+          "limitPrice": 600,
+          "orderId": 55,
+          "txHash": "0x7c4f7c0736e1aa60c1c3c760c9a88c08e488b7a37111e624d7c18a5fbc3ae259",
+          "blockNumber": 151458336
+        },
+        {
+          "label": "demo-seller-2",
+          "owner": "0x8145d89A6bae021D746676c8a91717F880164671",
+          "side": "sell",
+          "lots": 3400,
+          "limitLevel": 13,
+          "limitPrice": 603,
+          "orderId": 54,
+          "txHash": "0x857af7817181edbe75550972b405fcd73a90df70c87ebd89390b8cc2f43660c9",
+          "blockNumber": 151458336
+        },
+        {
+          "label": "demo-seller-3",
+          "owner": "0xDFCE3eE19AF68F928277E9322A9b360A621bA663",
+          "side": "sell",
+          "lots": 3400,
+          "limitLevel": 14,
+          "limitPrice": 606,
+          "orderId": 56,
+          "txHash": "0xcbd06ec4a80470ed7de507c9c987568f042a54b88197676b178f4d2a4e07f5a0",
+          "blockNumber": 151458336
+        }
+      ]
+    }
+  ],
+  "postAnchorOpenedBatch": {
+    "batchId": 19,
+    "source": 17,
+    "ladderId": "0x8e35a67a6f83d3d0204b148b60daa65d903043c26912d2ea68d5134bae974aae",
+    "centerPrice": 606,
+    "minPrice": 558,
+    "maxPrice": 651,
+    "rollTx": "0x709b46d0d908e09224fad174e1911388e9011d4c8889ed9cfa0739bc13cacf96"
+  },
+  "cWbnbRecycleTxs": [
+    {
+      "from": "0x534DCb2C226949B4E97b2e89de4cF26CB30581a1",
+      "to": "0xfEef636626cB6446d4a158aDD3F938bA61Ae6F80",
+      "txHash": "0x398ff148353b7062f380156d7278d5b781d0ca405cdf97d6f8999aada870be7d"
+    },
+    {
+      "from": "0x665f574c0FdcdF76095fA80184E68AbEc2cf6ed0",
+      "to": "0x8145d89A6bae021D746676c8a91717F880164671",
+      "txHash": "0xa8f28814b6d199437ffb974bf15b442fba23a681161b7ab90f58744b4a4e62b5"
+    },
+    {
+      "from": "0x2036d71836c517C7Ad9E37EBDFdd0252093a905D",
+      "to": "0xDFCE3eE19AF68F928277E9322A9b360A621bA663",
+      "txHash": "0x5d8707dae6b4f56f1bde4147539f98c0911c599643b0700d07ec089d2d03b67f"
+    }
+  ],
+  "disclosure": "All 3 qualifying anchor-discovery batches (volume >= 10,000 lots) were executed by our 6 explicitly disclosed testnet demo wallets on live Chain 97 to prove endogenous rolling price-ladder updates; not third-party market volume."
+}

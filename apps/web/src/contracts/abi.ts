@@ -27,6 +27,7 @@ export const CHAIN_97_ADDRESSES = {
   TwoSidedMarketImpl: "0x220384A170F31625e7f71b04F8514F1bE5386164",
   ClearingLibrary: "0x4A8535B6B889F232a15049FE550B79c085032494",
   OrdersLibrary: "0x2F5E5eC0241a5269a1DAA32423005858BE58d912",
+  CallbookComplianceAttester: "0xb4BC7d80c0E34eAF90e5FbD5743A02F3840412Ce",
   WBNB: "0xae13d989daC2f0dEbFf460aC112a837C89BAa7cd",
   cUSDCMock: "0xbD875FBC6048461f703691793049Da082CeF9e78",
   USDCMock: "0xF468c93b4F9c5Fc72698d0674B7C5c61ceD124DC",
@@ -35,6 +36,7 @@ export const CHAIN_97_ADDRESSES = {
   BNB_KMS_VERIFIER: "0x1F7CAD0c05fDED5F988683AdfDB4F242b310cdcB",
   BNB_HCU_LIMIT: "0x7bDfa66E82659de3e47C6bc69E97B82f7142441E",
   ConfidentialTokenWrappersRegistry: "0x84c5B9669b1BA109D31096c64AFEF1473Ac4Db43",
+  GUEST_FAUCET_URL: "https://callbook-faucet.sidecoo.com",
   RPC_URL: "https://data-seed-prebsc-1-s1.bnbchain.org:8545",
   FALLBACK_RPC_URL: "https://bsc-testnet-rpc.publicnode.com",
   EXPLORER_URL: "https://testnet.bscscan.com",
@@ -407,5 +409,69 @@ export const WRAPPER_REGISTRY_ABI = [
     stateMutability: "view",
     inputs: [{ name: "confidentialToken", type: "address" }],
     outputs: [{ name: "", type: "bool" }],
+  },
+] as const;
+
+export const COMPLIANCE_ATTESTER_ABI = [
+  {
+    type: "function",
+    name: "proveBestExecution",
+    stateMutability: "nonpayable",
+    inputs: [
+      { name: "market", type: "address" },
+      { name: "orderId", type: "uint256" },
+      { name: "verifier", type: "address" },
+    ],
+    outputs: [{ name: "attestationId", type: "bytes32" }],
+  },
+  {
+    type: "function",
+    name: "proveFillAtLeast",
+    stateMutability: "nonpayable",
+    inputs: [
+      { name: "market", type: "address" },
+      { name: "orderId", type: "uint256" },
+      { name: "minLots", type: "uint64" },
+      { name: "verifier", type: "address" },
+    ],
+    outputs: [{ name: "attestationId", type: "bytes32" }],
+  },
+  {
+    type: "function",
+    name: "attestationHandle",
+    stateMutability: "view",
+    inputs: [{ name: "attestationId", type: "bytes32" }],
+    outputs: [{ name: "", type: "bytes32" }],
+  },
+  {
+    type: "function",
+    name: "totalAttestations",
+    stateMutability: "view",
+    inputs: [],
+    outputs: [{ name: "", type: "uint256" }],
+  },
+  {
+    type: "function",
+    name: "getAttestation",
+    stateMutability: "view",
+    inputs: [{ name: "attestationId", type: "bytes32" }],
+    outputs: [
+      {
+        name: "v",
+        type: "tuple",
+        components: [
+          { name: "market", type: "address" },
+          { name: "orderId", type: "uint256" },
+          { name: "batchId", type: "uint64" },
+          { name: "owner", type: "address" },
+          { name: "verifier", type: "address" },
+          { name: "kind", type: "uint8" },
+          { name: "threshold", type: "uint64" },
+          { name: "clearingPrice", type: "uint64" },
+          { name: "issuedAtBlock", type: "uint64" },
+          { name: "passedHandle", type: "bytes32" },
+        ],
+      },
+    ],
   },
 ] as const;

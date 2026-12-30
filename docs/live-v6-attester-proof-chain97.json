@@ -1,0 +1,40 @@
+{
+  "generatedAt": "2026-12-30T07:57:34.621Z",
+  "chainId": 97,
+  "marketAddress": "0xD0D4DEa970Ff4a908A964d094aCf84D79840301E",
+  "attesterAddress": "0xb4BC7d80c0E34eAF90e5FbD5743A02F3840412Ce",
+  "aclHostAddress": "0x9Adac873Ae2f737AF011f0778305Cff0B220ac36",
+  "orderId": 5,
+  "batchId": 3,
+  "clearingPriceUsd": 603,
+  "owner": "0x534DCb2C226949B4E97b2e89de4cF26CB30581a1",
+  "verifier": "0x8B1C86dcf0a40fa2C5e968EbdA04c0279A6a86B5",
+  "stranger": "0x10C25228C0c1985D7cCAfd316AAacc709265D9FA",
+  "discloseTx": "0x4b012ff6b8d15502eddc348e9c2b6570bac816a24a7a54dab88d5a79301e937d",
+  "bestExecution": {
+    "attestationId": "0x8ac204c651618aab16c55aa59d6551ac462989e553bbaf8d210b7a09703a9347",
+    "txHash": "0xa9c8b924c8f61d4622ced454250c8c5bd0ab1f70a2614186192fa14a4ffa2ab6",
+    "blockNumber": 151457214,
+    "gasUsed": "460089",
+    "passedHandle": "0x6d765f07876d635c4e5d7c4265a66f53b405fba451ff00000000000000610000",
+    "verifierDecrypted": true
+  },
+  "fillAtLeast50": {
+    "attestationId": "0x45e566b595ff7efeb2c3cf8ce7ff35e9a9b3ea0d0ff3218c0a2771a3aaa91710",
+    "txHash": "0xea1b6af52118d0fbebc5431b2c3741671d3abf41491297aa40d1fc36597fa3c9",
+    "blockNumber": 151457218,
+    "gasUsed": "403449",
+    "minLots": 50,
+    "passedHandle": "0x346a298216b55340d71e06eb483abd6810f060f111ff00000000000000610000",
+    "verifierDecrypted": true
+  },
+  "aclIsolation": {
+    "verifierOnBestExecAttestation": true,
+    "verifierOnFillAtLeastAttestation": true,
+    "verifierOnRawOrderFill": false,
+    "verifierOnRawOrderLimit": false,
+    "strangerOnBestExecAttestation": false,
+    "ownerOnBestExecAttestation": true
+  },
+  "verifierDecryptMs": 10946
+}

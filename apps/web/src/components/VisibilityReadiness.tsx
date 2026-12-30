@@ -318,7 +318,7 @@ export function VisibilityReadiness({
           <div>
             <h2>Mainnet Readiness Matrix (BSC Mainnet Chain 56)</h2>
             <p className="panel-subcopy">
-              Deploying to BSC Mainnet is <strong>not</strong> a one-line address swap. Engineering properties already verified on local FHEVM and chain 97 fork are separated strictly from external chain 56 prerequisites.
+              Deploying to BSC Mainnet is <strong>not</strong> a one-line address swap. Engineering properties already verified on local FHEVM and live Chain 97 settlements are separated strictly from external chain 56 prerequisites.
             </p>
           </div>
         </div>
@@ -336,7 +336,7 @@ export function VisibilityReadiness({
             <thead>
               <tr>
                 <th scope="col">Domain</th>
-                <th scope="col">Already Verified (Local FHEVM + Chain 97 Fork)</th>
+                <th scope="col">Already Verified (Local FHEVM + Live Chain 97 Settlement &amp; Fork)</th>
                 <th scope="col">Mainnet-Dependent Prerequisites (BSC Mainnet, Chain 56)</th>
               </tr>
             </thead>

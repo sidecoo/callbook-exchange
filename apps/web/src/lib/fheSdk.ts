@@ -1,4 +1,6 @@
-import { decodeAbiParameters, type Address, type Hex } from "viem";
+import { createWalletClient, decodeAbiParameters, http, type Address, type Hex } from "viem";
+import { privateKeyToAccount } from "viem/accounts";
+import { bscTestnet } from "viem/chains";
 import { CHAIN_97_ADDRESSES, PROTOCOL_CONSTANTS } from "../contracts/abi";
 import { getActiveEip1193Provider, getActiveWalletClient, getPublicTestnetClient } from "./wallet";
 
@@ -479,10 +481,12 @@ export async function initializeBrowserZamaSdk(options?: {
   relayerUrl?: string;
   offloadWorkerUrl?: string;
   walletAddress?: Address | null;
+  guestPrivateKey?: Hex | null;
 }): Promise<BrowserFheSession> {
   const startedAt = performance.now();
   const rpcUrl = options?.rpcUrl ?? CHAIN_97_ADDRESSES.FALLBACK_RPC_URL;
-  const signerAddress = options?.walletAddress ?? null;
+  const guestAccount = options?.guestPrivateKey ? privateKeyToAccount(options.guestPrivateKey) : null;
+  const signerAddress = guestAccount?.address ?? options?.walletAddress ?? null;
 
   const [
     { createConfig, ZamaSDK },
@@ -526,6 +530,24 @@ export async function initializeBrowserZamaSdk(options?: {
       timeout: 120_000,
       ...(cachedKeyBytes ? { fheEncryptionKey: cachedKeyBytes as never } : {}),
     });
+
+    if (guestAccount) {
+      const walletClient = createWalletClient({
+        account: guestAccount,
+        chain: bscTestnet,
+        transport: http(rpcUrl, { timeout: 15_000, retryCount: 2 }),
+      });
+      return new ZamaSDK(
+        createViemConfig({
+          chains: [fheChain as typeof bscTestnetFhe],
+          publicClient,
+          walletClient,
+          permitTTL: 1,
+          transportKeyPairTTL: 86_400,
+          relayers: { [fheChain.id]: relayerCfg },
+        }),
+      );
+    }
 
     if (signerAddress) {
       const walletClient = getActiveWalletClient(signerAddress);

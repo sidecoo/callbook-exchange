@@ -149,8 +149,9 @@ export function getPublicTestnetClient(rpcUrl?: string) {
   const transport = rpcUrl
     ? http(rpcUrl, { timeout: 15_000, retryCount: 2 })
     : fallback([
-        http(CHAIN_97_ADDRESSES.FALLBACK_RPC_URL, { timeout: 15_000, retryCount: 1 }),
         http(CHAIN_97_ADDRESSES.RPC_URL, { timeout: 15_000, retryCount: 1 }),
+        http("https://data-seed-prebsc-2-s1.bnbchain.org:8545", { timeout: 15_000, retryCount: 1 }),
+        http(CHAIN_97_ADDRESSES.FALLBACK_RPC_URL, { timeout: 15_000, retryCount: 1 }),
       ]);
   return createPublicClient({
     chain: bscTestnet,
@@ -675,41 +676,57 @@ export async function readForensicTxDiff(
   txHashB: Hex,
   rpcUrl?: string
 ): Promise<ForensicTxDiffResult> {
-  const client = getPublicTestnetClient(rpcUrl);
-  const [tA, rA, tB, rB] = await Promise.all([
-    client.getTransaction({ hash: txHashA }),
-    client.getTransactionReceipt({ hash: txHashA }),
-    client.getTransaction({ hash: txHashB }),
-    client.getTransactionReceipt({ hash: txHashB }),
-  ]);
+  const candidates = rpcUrl
+    ? [rpcUrl]
+    : [
+        CHAIN_97_ADDRESSES.RPC_URL,
+        "https://data-seed-prebsc-2-s1.bnbchain.org:8545",
+        CHAIN_97_ADDRESSES.FALLBACK_RPC_URL,
+      ];
 
-  const snapA: ForensicTxSnapshot = {
-    txHash: txHashA,
-    blockNumber: Number(rA.blockNumber),
-    selector: tA.input.slice(0, 10),
-    calldataBytes: Math.max(0, (tA.input.length - 2) / 2),
-    gasUsed: Number(rA.gasUsed),
-    from: tA.from,
-  };
-  const snapB: ForensicTxSnapshot = {
-    txHash: txHashB,
-    blockNumber: Number(rB.blockNumber),
-    selector: tB.input.slice(0, 10),
-    calldataBytes: Math.max(0, (tB.input.length - 2) / 2),
-    gasUsed: Number(rB.gasUsed),
-    from: tB.from,
-  };
+  let lastErr: unknown;
+  for (const url of candidates) {
+    try {
+      const client = getPublicTestnetClient(url);
+      const [tA, rA, tB, rB] = await Promise.all([
+        client.getTransaction({ hash: txHashA }),
+        client.getTransactionReceipt({ hash: txHashA }),
+        client.getTransaction({ hash: txHashB }),
+        client.getTransactionReceipt({ hash: txHashB }),
+      ]);
 
-  const gasUsedDelta = Math.abs(snapA.gasUsed - snapB.gasUsed);
-  const avgGas = Math.max(1, (snapA.gasUsed + snapB.gasUsed) / 2);
-  return {
-    txA: snapA,
-    txB: snapB,
-    sameSelector: snapA.selector === snapB.selector,
-    calldataByteDelta: Math.abs(snapA.calldataBytes - snapB.calldataBytes),
-    gasUsedDelta,
-    gasUsedDeltaPct: Number(((gasUsedDelta / avgGas) * 100).toFixed(4)),
-  };
+      const snapA: ForensicTxSnapshot = {
+        txHash: txHashA,
+        blockNumber: Number(rA.blockNumber),
+        selector: tA.input.slice(0, 10),
+        calldataBytes: Math.max(0, (tA.input.length - 2) / 2),
+        gasUsed: Number(rA.gasUsed),
+        from: tA.from,
+      };
+      const snapB: ForensicTxSnapshot = {
+        txHash: txHashB,
+        blockNumber: Number(rB.blockNumber),
+        selector: tB.input.slice(0, 10),
+        calldataBytes: Math.max(0, (tB.input.length - 2) / 2),
+        gasUsed: Number(rB.gasUsed),
+        from: tB.from,
+      };
+
+      const gasUsedDelta = Math.abs(snapA.gasUsed - snapB.gasUsed);
+      const avgGas = Math.max(1, (snapA.gasUsed + snapB.gasUsed) / 2);
+      return {
+        txA: snapA,
+        txB: snapB,
+        sameSelector: snapA.selector === snapB.selector,
+        calldataByteDelta: Math.abs(snapA.calldataBytes - snapB.calldataBytes),
+        gasUsedDelta,
+        gasUsedDeltaPct: Number(((gasUsedDelta / avgGas) * 100).toFixed(4)),
+      };
+    } catch (err) {
+      lastErr = err;
+    }
+  }
+  throw lastErr instanceof Error ? lastErr : new Error("Failed to fetch forensic tx diff from Chain 97 RPCs.");
 }
 
 /**
@@ -827,5 +844,307 @@ export async function countChainOrdersByAttribution(
     totalOrders,
     demoOrders,
     externalOrders,
+  };
+}
+
+export interface LiveInfrastructureStatus {
+  fetchedAt: number;
+  currentBatch: number;
+  latestSettled: number;
+  state: BatchStateName;
+  closeAt: number;
+  source: number;
+  ladderId: Hex;
+  prices: number[];
+  centerPrice: number;
+  bidCount: number;
+  askCount: number;
+  totalOrders: number;
+  demoOrders: number;
+  externalOrders: number;
+  keeperTbnb: number;
+  keeperCreditsTbnb: number;
+  demoOperatorsActive: number;
+  demoOperatorsTotal: number;
+  attesterTotalAttestations: number;
+}
+
+/**
+ * Pure read-only Chain-97 RPC snapshot powering the home-screen Live Infrastructure Strip
+ * (auto-loads on page entry via read-only RPC).
+ */
+export async function readLiveInfrastructureStatus(params: {
+  marketAddress: Address;
+  keeperAddress: Address;
+  buyerAddresses: readonly Address[];
+  sellerAddresses: readonly Address[];
+  attesterAddress?: Address;
+  rpcUrl?: string;
+}): Promise<LiveInfrastructureStatus> {
+  const client = getPublicTestnetClient(params.rpcUrl);
+  const demoAll = [...params.buyerAddresses, ...params.sellerAddresses];
+  const [snap, attribution, keeperBalWei, keeperCreditsWei, buyerOps, sellerOps, attesterCount] =
+    await Promise.all([
+      readLiveMarketState(params.marketAddress, params.rpcUrl),
+      countChainOrdersByAttribution(params.marketAddress, demoAll, params.rpcUrl),
+      client.getBalance({ address: params.keeperAddress }),
+      client.readContract({
+        address: params.marketAddress,
+        abi: TWO_SIDED_MARKET_ABI,
+        functionName: "credits",
+        args: [params.keeperAddress],
+      }),
+      Promise.all(
+        params.buyerAddresses.map((addr) =>
+          client.readContract({
+            address: CHAIN_97_ADDRESSES.cUSDCMock as Address,
+            abi: CONFIDENTIAL_WBNB_ABI,
+            functionName: "isOperator",
+            args: [addr, params.marketAddress],
+          })
+        )
+      ),
+      Promise.all(
+        params.sellerAddresses.map((addr) =>
+          client.readContract({
+            address: CHAIN_97_ADDRESSES.ConfidentialWBNB as Address,
+            abi: CONFIDENTIAL_WBNB_ABI,
+            functionName: "isOperator",
+            args: [addr, params.marketAddress],
+          })
+        )
+      ),
+      params.attesterAddress
+        ? client
+            .readContract({
+              address: params.attesterAddress,
+              abi: [
+                {
+                  type: "function",
+                  name: "totalAttestations",
+                  stateMutability: "view",
+                  inputs: [],
+                  outputs: [{ name: "", type: "uint256" }],
+                },
+              ] as const,
+              functionName: "totalAttestations",
+            })
+            .then(Number)
+            .catch(() => 0)
+        : Promise.resolve(0),
+    ]);
+
+  const demoOperatorsActive = [...buyerOps, ...sellerOps].filter(Boolean).length;
+  const centerPrice =
+    snap.prices.length > 0 ? snap.prices[Math.floor(snap.prices.length / 2)] : 600;
+
+  return {
+    fetchedAt: Date.now(),
+    currentBatch: snap.currentBatch,
+    latestSettled: snap.latestSettled,
+    state: snap.state,
+    closeAt: snap.closeAt,
+    source: snap.source,
+    ladderId: snap.ladderId,
+    prices: snap.prices,
+    centerPrice,
+    bidCount: snap.bidCount,
+    askCount: snap.askCount,
+    totalOrders: attribution.totalOrders,
+    demoOrders: attribution.demoOrders,
+    externalOrders: attribution.externalOrders,
+    keeperTbnb: Number((Number(keeperBalWei) / 1e18).toFixed(4)),
+    keeperCreditsTbnb: Number((Number(keeperCreditsWei) / 1e18).toFixed(5)),
+    demoOperatorsActive,
+    demoOperatorsTotal: demoAll.length,
+    attesterTotalAttestations: attesterCount,
+  };
+}
+
+export interface AclProbeRow {
+  id: string;
+  actor: string;
+  address: Address;
+  target: string;
+  expected: string;
+  actual: string;
+  pass: boolean;
+}
+
+/**
+ * Runs 8 live Chain-97 BNB_ACL_HOST probes in parallel (zero wallet required),
+ * proving strict separation between order owner, disclosed auditor, 1-bit compliance verifier,
+ * unauthorized stranger, keeper, factory, and revoked IACL delegation.
+ */
+export async function readEightProbeAclMatrix(params: {
+  orderFillHandle: Hex;
+  bestExecHandle: Hex;
+  owner: Address;
+  auditor: Address;
+  verifier: Address;
+  stranger: Address;
+  keeper: Address;
+  factory: Address;
+  delegationToken: Address;
+  customAddress?: Address;
+  rpcUrl?: string;
+}): Promise<{ probes: AclProbeRow[]; customProbe?: AclProbeRow; elapsedMs: number }> {
+  const t0 = performance.now();
+  const [
+    ownerFill,
+    auditorFill,
+    verifierBestExec,
+    verifierRawFill,
+    strangerFill,
+    keeperFill,
+    factoryFill,
+    revokedExp,
+    customFill,
+  ] = await Promise.all([
+    readAclPersistAllowed(params.orderFillHandle, params.owner, params.rpcUrl),
+    readAclPersistAllowed(params.orderFillHandle, params.auditor, params.rpcUrl),
+    readAclPersistAllowed(params.bestExecHandle, params.verifier, params.rpcUrl),
+    readAclPersistAllowed(params.orderFillHandle, params.verifier, params.rpcUrl),
+    readAclPersistAllowed(params.orderFillHandle, params.stranger, params.rpcUrl),
+    readAclPersistAllowed(params.orderFillHandle, params.keeper, params.rpcUrl),
+    readAclPersistAllowed(params.orderFillHandle, params.factory, params.rpcUrl),
+    readDelegationExpiration(params.owner, params.auditor, params.delegationToken, params.rpcUrl),
+    params.customAddress
+      ? readAclPersistAllowed(params.orderFillHandle, params.customAddress, params.rpcUrl)
+      : Promise.resolve(null),
+  ]);
+
+  const probes: AclProbeRow[] = [
+    {
+      id: "owner-fill",
+      actor: "Order #5 Owner",
+      address: params.owner,
+      target: "Order #5 fill ciphertext",
+      expected: "ALLOWED",
+      actual: ownerFill ? "ALLOWED" : "DENIED",
+      pass: ownerFill === true,
+    },
+    {
+      id: "auditor-fill",
+      actor: "Disclosed Auditor",
+      address: params.auditor,
+      target: "Order #5 fill ciphertext (via disclose)",
+      expected: "ALLOWED",
+      actual: auditorFill ? "ALLOWED" : "DENIED",
+      pass: auditorFill === true,
+    },
+    {
+      id: "verifier-1bit",
+      actor: "1-Bit Compliance Verifier",
+      address: params.verifier,
+      target: "Attester 1-bit Best-Execution ebool",
+      expected: "ALLOWED",
+      actual: verifierBestExec ? "ALLOWED" : "DENIED",
+      pass: verifierBestExec === true,
+    },
+    {
+      id: "verifier-raw-fill",
+      actor: "1-Bit Compliance Verifier",
+      address: params.verifier,
+      target: "Order #5 raw fill & limit (isolation)",
+      expected: "DENIED",
+      actual: verifierRawFill ? "ALLOWED" : "DENIED",
+      pass: verifierRawFill === false,
+    },
+    {
+      id: "stranger-fill",
+      actor: "Unauthorized Stranger",
+      address: params.stranger,
+      target: "Order #5 fill ciphertext",
+      expected: "DENIED",
+      actual: strangerFill ? "ALLOWED" : "DENIED",
+      pass: strangerFill === false,
+    },
+    {
+      id: "keeper-fill",
+      actor: "Autonomous Keeper",
+      address: params.keeper,
+      target: "Order #5 fill ciphertext",
+      expected: "DENIED",
+      actual: keeperFill ? "ALLOWED" : "DENIED",
+      pass: keeperFill === false,
+    },
+    {
+      id: "factory-fill",
+      actor: "MarketFactory",
+      address: params.factory,
+      target: "Order #5 fill ciphertext",
+      expected: "DENIED",
+      actual: factoryFill ? "ALLOWED" : "DENIED",
+      pass: factoryFill === false,
+    },
+    {
+      id: "revoked-iacl",
+      actor: "Revoked IACL Delegate",
+      address: params.auditor,
+      target: "cUSDCMock delegation expiry",
+      expected: "EXPIRY = 0",
+      actual: `EXPIRY = ${revokedExp}`,
+      pass: revokedExp === 0,
+    },
+  ];
+
+  const customProbe: AclProbeRow | undefined =
+    params.customAddress && customFill !== null
+      ? {
+          id: "custom-addr",
+          actor: "Your Custom Address",
+          address: params.customAddress,
+          target: "Order #5 fill ciphertext",
+          expected: "DENIED",
+          actual: customFill ? "ALLOWED" : "DENIED",
+          pass: customFill === false,
+        }
+      : undefined;
+
+  return {
+    probes,
+    customProbe,
+    elapsedMs: Math.round(performance.now() - t0),
+  };
+}
+
+/**
+ * Simulates an adversarial unauthorized decryption attempt against a live Chain-97 ciphertext handle
+ * using a fresh ephemeral stranger address (zero wallet required). Queries BNB_ACL_HOST.persistAllowed
+ * live and returns the exact ACL rejection verdict.
+ */
+export async function attemptUnauthorizedDecryptProbe(
+  handle: Hex,
+  probeAddress: Address,
+  rpcUrl?: string
+): Promise<{
+  probeAddress: Address;
+  handle: Hex;
+  persistAllowed: boolean;
+  errorCode: string;
+  message: string;
+  elapsedMs: number;
+}> {
+  const t0 = performance.now();
+  const allowed = await readAclPersistAllowed(handle, probeAddress, rpcUrl);
+  const elapsedMs = Math.round(performance.now() - t0);
+  if (allowed) {
+    return {
+      probeAddress,
+      handle,
+      persistAllowed: true,
+      errorCode: "UNEXPECTED_ALLOW",
+      message: `Address ${probeAddress} is authorized in BNB_ACL_HOST.`,
+      elapsedMs,
+    };
+  }
+  return {
+    probeAddress,
+    handle,
+    persistAllowed: false,
+    errorCode: "NotEntitledError",
+    message: `ACL_DENIED: BNB_ACL_HOST.persistAllowed(${handle.slice(0, 14)}..., ${probeAddress.slice(0, 10)}...) returned false — Zama KMS refuses re-encryption.`,
+    elapsedMs,
   };
 }

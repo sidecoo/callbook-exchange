@@ -37,6 +37,7 @@ const ADDR = {
   TwoSidedMarketImpl: "0x220384A170F31625e7f71b04F8514F1bE5386164",
   ClearingLibrary: "0x4A8535B6B889F232a15049FE550B79c085032494",
   OrdersLibrary: "0x2F5E5eC0241a5269a1DAA32423005858BE58d912",
+  CallbookComplianceAttester: "0xb4BC7d80c0E34eAF90e5FbD5743A02F3840412Ce",
   cUSDCMock: "0xbD875FBC6048461f703691793049Da082CeF9e78",
   BNB_ACL_HOST: "0x9Adac873Ae2f737AF011f0778305Cff0B220ac36",
   BNB_KMS_VERIFIER: "0x1F7CAD0c05fDED5F988683AdfDB4F242b310cdcB",
@@ -44,10 +45,12 @@ const ADDR = {
   KeeperWallet: "0xDb3908dc34a6922300076C40511F9321aB883D57",
   Order5Owner: "0x534DCb2C226949B4E97b2e89de4cF26CB30581a1",
   Order5Auditor: "0x9bF4dFD9e838490901dC9c74ACD3e66b8955Ef29",
+  Order5Verifier: "0x8B1C86dcf0a40fa2C5e968EbdA04c0279A6a86B5",
   Order5Stranger: "0x10C25228C0c1985D7cCAfd316AAacc709265D9FA",
 };
 
 const ORDER5_FILL_HANDLE = "0x08d993163bb6d516b97db6d4ae966361be3d10da76ff00000000000000610500";
+const ORDER5_BEST_EXEC_HANDLE = "0x6d765f07876d635c4e5d7c4265a66f53b405fba451ff00000000000000610000";
 const BATCH3_HANDLES = [
   "0xcdf26436a1d33a17509e8e5a848904907c7970ae63ff00000000000000610000",
   "0xe6906b006bd4698b96af22e6082420df2efd01f0c4ff00000000000000610200",
@@ -65,6 +68,7 @@ const SEL = {
   quote: "0x999b93af", // quote()
   base: "0x5001f3b5", // base()
   current: "0x9fa6a6e3", // current()
+  latestSettled: "0x9a20b5cb", // latestSettled()
   nOrders: "0x0f8c64cd", // nOrders()
   info: "0x55f1e830", // info(uint64)
   result: "0x73534e2b", // result(uint64)
@@ -165,6 +169,7 @@ async function main() {
     ["TwoSidedMarketImpl", ADDR.TwoSidedMarketImpl],
     ["ClearingLibrary", ADDR.ClearingLibrary],
     ["OrdersLibrary", ADDR.OrdersLibrary],
+    ["CallbookComplianceAttester", ADDR.CallbookComplianceAttester],
   ]) {
     await check(`Chain-97 ${label} bytecode`, async () => {
       const code = await rpcCall("eth_getCode", [addr, "latest"]);
@@ -206,8 +211,13 @@ async function main() {
     { id: 3, state: 5, ok: true, k: 17, volume: 370, handlesCount: 6, label: "Scenario A (Uniform Clearing)" },
     { id: 5, state: 5, ok: true, k: 18, volume: 289, handlesCount: 6, label: "Scenario B (Zero-Dust Rationing)" },
     { id: 7, state: 4, ok: false, k: 0, volume: 0, handlesCount: 0, label: "Scenario C (0-HCU Fast-Cancel)" },
-    { id: 9, state: 5, ok: true, k: 16, volume: 170, handlesCount: 6, label: "Scenario E (External + Demo MM)" },
+    { id: 9, state: 5, ok: true, k: 16, volume: 170, handlesCount: 6, label: "Scenario E (Legacy v5 Separate Wallet + Demo MM)" },
     { id: 11, state: 5, ok: true, k: 17, volume: 220, handlesCount: 6, label: "Scenario F (18-Order Multi-Chunk)" },
+    { id: 13, state: 5, ok: true, k: 18, volume: 10200, handlesCount: 6, label: "Rolling Anchor #1 ($600 -> $606, T=10,200)" },
+    { id: 15, state: 5, ok: true, k: 18, volume: 10500, handlesCount: 6, label: "Rolling Anchor #2 ($606 -> $612, T=10,500)" },
+    { id: 17, state: 5, ok: true, k: 14, volume: 10200, handlesCount: 6, label: "Rolling Anchor #3 ($612 -> $606, T=10,200)" },
+    { id: 20, state: 5, ok: true, k: 15, volume: 2623, handlesCount: 6, label: "v6 CSPRNG Dynamic Batch A (Order #59, +$15/BNB)" },
+    { id: 22, state: 5, ok: true, k: 17, volume: 1387, handlesCount: 6, label: "v6 CSPRNG Dynamic Batch B (Order #65, 0 handle reuse)" },
   ];
 
   for (const b of expectedBatches) {
@@ -250,20 +260,30 @@ async function main() {
     return `Both 484 B (0 B delta), identical selector ${selA}`;
   });
 
-  // 5. Live BNB_ACL_HOST Selective Disclosure & Revocable IACL Delegation
-  await check("Live BNB_ACL_HOST.persistAllowed (Owner=true, Auditor=true, Stranger=false)", async () => {
-    const [ownerHex, auditorHex, strangerHex] = await Promise.all([
+  // 5. Live BNB_ACL_HOST 8-Probe Selective Disclosure, 1-Bit Attester Isolation & Revocable IACL Delegation
+  await check("Live BNB_ACL_HOST 8-Probe Isolation (Owner/Auditor/1-Bit Verifier/Stranger/Keeper/Factory)", async () => {
+    const [ownerHex, auditorHex, verifier1BitHex, verifierRawHex, strangerHex, keeperHex, factoryHex] = await Promise.all([
       ethCall(ADDR.BNB_ACL_HOST, SEL.persistAllowed + padBytes32(ORDER5_FILL_HANDLE) + padAddr(ADDR.Order5Owner)),
       ethCall(ADDR.BNB_ACL_HOST, SEL.persistAllowed + padBytes32(ORDER5_FILL_HANDLE) + padAddr(ADDR.Order5Auditor)),
+      ethCall(ADDR.BNB_ACL_HOST, SEL.persistAllowed + padBytes32(ORDER5_BEST_EXEC_HANDLE) + padAddr(ADDR.Order5Verifier)),
+      ethCall(ADDR.BNB_ACL_HOST, SEL.persistAllowed + padBytes32(ORDER5_FILL_HANDLE) + padAddr(ADDR.Order5Verifier)),
       ethCall(ADDR.BNB_ACL_HOST, SEL.persistAllowed + padBytes32(ORDER5_FILL_HANDLE) + padAddr(ADDR.Order5Stranger)),
+      ethCall(ADDR.BNB_ACL_HOST, SEL.persistAllowed + padBytes32(ORDER5_FILL_HANDLE) + padAddr(ADDR.KeeperWallet)),
+      ethCall(ADDR.BNB_ACL_HOST, SEL.persistAllowed + padBytes32(ORDER5_FILL_HANDLE) + padAddr(ADDR.MarketFactory)),
     ]);
     const owner = readWord(ownerHex, 0) === 1n;
     const auditor = readWord(auditorHex, 0) === 1n;
+    const verifier1Bit = readWord(verifier1BitHex, 0) === 1n;
+    const verifierRaw = readWord(verifierRawHex, 0) === 1n;
     const stranger = readWord(strangerHex, 0) === 1n;
-    if (!owner || !auditor || stranger) {
-      throw new Error(`Unexpected ACL: owner=${owner}, auditor=${auditor}, stranger=${stranger}`);
+    const keeper = readWord(keeperHex, 0) === 1n;
+    const factory = readWord(factoryHex, 0) === 1n;
+    if (!owner || !auditor || !verifier1Bit || verifierRaw || stranger || keeper || factory) {
+      throw new Error(
+        `Unexpected ACL: owner=${owner}, auditor=${auditor}, verifier1Bit=${verifier1Bit}, verifierRaw=${verifierRaw}, stranger=${stranger}, keeper=${keeper}, factory=${factory}`
+      );
     }
-    return `owner=${owner}, auditor=${auditor}, stranger=${stranger}`;
+    return `owner=true, auditor=true, verifier1Bit=true, verifierRawFill=false, stranger/keeper/factory=false`;
   });
 
   await check("Scenario G Revocable IACL Delegation & Revocation Receipts", async () => {
@@ -310,14 +330,15 @@ async function main() {
     return `keeper=${ADDR.KeeperWallet.slice(0, 10)}..., balance=${balBnb} tBNB, Batch#11 settle=0x1${extra}`;
   });
 
-  // 8. Sourcify 5/5 Verified Contracts Check
-  await check("Sourcify Chain-97 5/5 contract verification", async () => {
+  // 8. Sourcify 6/6 Verified Contracts Check (5 Core + CallbookComplianceAttester Plugin)
+  await check("Sourcify Chain-97 6/6 contract verification (5 core + ComplianceAttester plugin)", async () => {
     const targets = [
       ["ConfidentialWBNB", ADDR.ConfidentialWBNB],
       ["MarketFactory", ADDR.MarketFactory],
       ["TwoSidedMarketImpl", ADDR.TwoSidedMarketImpl],
       ["ClearingLibrary", ADDR.ClearingLibrary],
       ["OrdersLibrary", ADDR.OrdersLibrary],
+      ["CallbookComplianceAttester", ADDR.CallbookComplianceAttester],
     ];
     const matches = [];
     for (const [label, addr] of targets) {
@@ -342,7 +363,7 @@ async function main() {
       if (!matchType) throw new Error(`${label} (${addr}) not verified on Sourcify`);
       matches.push(`${label}:${matchType}`);
     }
-    return `5/5 verified (${matches.join(", ")})`;
+    return `6/6 verified (${matches.join(", ")})`;
   });
 
   // 9. Zama Relayer v2 Public-Decrypt Endpoint Liveness

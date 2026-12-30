@@ -52,9 +52,13 @@ services:
       - MARKET_ADDRESS=${MARKET_ADDRESS:-0xD0D4DEa970Ff4a908A964d094aCf84D79840301E}
       - DEMO_WALLETS_FILE=/run/secrets/demo-wallets.json
       - MM_STATE_FILE=/state/demo-mm-state.json
-      - MM_CACHE_FILE=/state/demo-mm-cache.json
+      - MM_COUNTER_FILE=/state/demo-mm-counters.json
       - POLL_INTERVAL_MS=${POLL_INTERVAL_MS:-4000}
-      - MAX_DAILY_BATCHES=${MAX_DAILY_BATCHES:-20}
+      - MAX_DAILY_BATCHES=${MAX_DAILY_BATCHES:-200}
+      - MIN_LOT_SIZE=${MIN_LOT_SIZE:-50}
+      - MAX_LOT_SIZE=${MAX_LOT_SIZE:-2500}
+      - MAX_SIDE_TOTAL_LOTS=${MAX_SIDE_TOTAL_LOTS:-8000}
+      - QUOTE_QUEUE_DEPTH=${QUOTE_QUEUE_DEPTH:-2}
       - MIN_BUYER_TBNB=${MIN_BUYER_TBNB:-0.0015}
       - MIN_SELLER_TBNB=${MIN_SELLER_TBNB:-0.0012}
     volumes:

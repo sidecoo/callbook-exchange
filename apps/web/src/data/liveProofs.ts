@@ -123,6 +123,124 @@ export interface LiveRevocableDelegationProof {
   isHandleDelegatedAfterRevoke: boolean;
 }
 
+export interface LiveComplianceAttesterProof {
+  attesterAddress: Address;
+  orderId: number;
+  batchId: number;
+  clearingPriceUsd: number;
+  owner: Address;
+  verifier: Address;
+  stranger: Address;
+  discloseTx: Hex;
+  verifierDecryptMs: number;
+  bestExecution: {
+    attestationId: Hex;
+    txHash: Hex;
+    blockNumber: number;
+    passedHandle: Hex;
+    verifierDecrypted: boolean;
+  };
+  fillAtLeast50: {
+    attestationId: Hex;
+    txHash: Hex;
+    blockNumber: number;
+    minLots: number;
+    passedHandle: Hex;
+    verifierDecrypted: boolean;
+  };
+  aclIsolation: {
+    verifierOnBestExecAttestation: boolean;
+    verifierOnFillAtLeastAttestation: boolean;
+    verifierOnRawOrderFill: boolean;
+    verifierOnRawOrderLimit: boolean;
+    strangerOnBestExecAttestation: boolean;
+    ownerOnBestExecAttestation: boolean;
+  };
+}
+
+export interface LiveRollingAnchorStep {
+  name: string;
+  batchId: number;
+  sourceBefore: number;
+  ladderId: Hex;
+  centerBefore: number;
+  result: {
+    ok: boolean;
+    k: number;
+    clearingPrice: number;
+    volume: number;
+    buyersRationed: boolean;
+    priority: number;
+    level: number;
+  };
+  latestSettledBefore: number;
+  latestSettledAfter: number;
+  settleTx: Hex | null;
+}
+
+export interface LiveRollingLadderProof {
+  minAnchorVolume: number;
+  initialLatestSettled: number;
+  finalLatestSettled: number;
+  trajectorySummary: string;
+  anchorBatches: LiveRollingAnchorStep[];
+  postAnchorOpenedBatch: {
+    batchId: number;
+    source: number;
+    ladderId: Hex;
+    centerPrice: number;
+    minPrice: number;
+    maxPrice: number;
+    rollTx: Hex | null;
+  };
+}
+
+export interface LiveV6DynamicBatchProof {
+  batchId: number;
+  orderId: number;
+  owner: Address;
+  txHash: Hex;
+  settleTx: Hex | null;
+  ladderCenterUsd: number;
+  limitLevel: number;
+  limitPriceUsd: number;
+  clearingPriceUsd: number;
+  encryptMs: number;
+  decryptMs: number;
+  bidCount: number;
+  askCount: number;
+  result: {
+    ok: boolean;
+    k: number;
+    volume: number;
+    buyersRationed: boolean;
+    priority: number;
+    level: number;
+  };
+  orderHandles: {
+    limit: Hex;
+    q: Hex;
+    fill: Hex;
+    payment: Hex;
+    refund: Hex;
+  };
+  decrypted: {
+    limit: number;
+    q: number;
+    fill: number;
+    payment: number;
+    refund: number;
+    priceImprovementPerBnbUsd: number;
+    priceImprovementPct: number;
+  };
+  publicAttackerBounds: {
+    minFeasibleLots: number;
+    maxFeasibleLots: number;
+    intervalWidthLots: number;
+    exactExtractionPossible: boolean;
+  };
+}
+
 export interface LiveChain97ProofBundle {
   generatedAt: string;
   chainId: number;
@@ -131,14 +249,11 @@ export interface LiveChain97ProofBundle {
   cUsdcAddress: Address;
   aclHostAddress: Address;
   wrapperRegistryAddress: Address;
+  attesterAddress: Address;
   relayerUrl: string;
-  /**
-   * Total demo orders submitted by our disclosed 6 testnet demo wallets across
-   * all verification runs (including pre-run Batch #2 orders #0-#1, instant-MM backfill,
-   * and Batch #11 18-order multi-tick stress test), so the Separate Test Wallet (Ours) counter
-   * never miscounts demo-MM orders.
-   */
+  latestLadderCenterUsd: number;
   totalDisclosedDemoOrders: number;
+  separateTestOrdersCount: number;
   demoParticipantsDisclosure: {
     note: string;
     keeper: Address;
@@ -150,20 +265,30 @@ export interface LiveChain97ProofBundle {
   batches: LiveScenarioBatchProof[];
   disclosure: LiveDisclosureProof | null;
   revocableDelegation: LiveRevocableDelegationProof | null;
+  complianceAttester: LiveComplianceAttesterProof;
+  rollingLadderProof: LiveRollingLadderProof;
+  v6DynamicChallenge: {
+    walletAttribution: string;
+    crossBatchHandleReuseCount: number;
+    batches: LiveV6DynamicBatchProof[];
+  };
 }
 
 export const LIVE_CHAIN_97_PROOFS: LiveChain97ProofBundle = {
-  generatedAt: "2026-12-23T15:39:39.110Z",
+  generatedAt: "2026-12-30T08:16:57.928Z",
   chainId: 97,
   marketAddress: "0xD0D4DEa970Ff4a908A964d094aCf84D79840301E",
   cwBnbAddress: "0xA4F5dD56813f1AC0d1382cFBB8f298714e2031D4",
   cUsdcAddress: "0xbD875FBC6048461f703691793049Da082CeF9e78",
   aclHostAddress: "0x9Adac873Ae2f737AF011f0778305Cff0B220ac36",
   wrapperRegistryAddress: "0x84c5B9669b1BA109D31096c64AFEF1473Ac4Db43",
+  attesterAddress: "0xb4BC7d80c0E34eAF90e5FbD5743A02F3840412Ce",
   relayerUrl: "https://relayer.testnet.zama.org",
-  totalDisclosedDemoOrders: 40,
+  latestLadderCenterUsd: 606,
+  totalDisclosedDemoOrders: 68,
+  separateTestOrdersCount: 3,
   demoParticipantsDisclosure: {
-    note: "All orders in these verification batches were submitted by 6 explicitly disclosed, side-separated testnet demo wallets (3 buyers, 3 sellers) to verify live FHE clearing, Relayer v2 KMS signature verification, zero-dust rationing, fast-cancel, and viewer ACL on BSC Testnet.",
+    note: "68 verification & demo-MM orders were submitted by our 6 explicitly disclosed, side-separated testnet demo wallets (3 buyers, 3 sellers), and 3 orders (#17 in v5 Batch #9, #59 in v6 Batch #20, #65 in v6 Batch #22) were submitted by separate test wallets (ours, outside the 6 demo-MM wallets) to verify single-order live settlement and dynamic CSPRNG backfill.",
     keeper: "0xDb3908dc34a6922300076C40511F9321aB883D57",
     buyers: [
       {
@@ -877,5 +1002,209 @@ export const LIVE_CHAIN_97_PROOFS: LiveChain97ProofBundle = {
     revokeGasUsed: "37923",
     expirationAfterRevoke: 0,
     isHandleDelegatedAfterRevoke: false,
+  },
+  complianceAttester: {
+    attesterAddress: "0xb4BC7d80c0E34eAF90e5FbD5743A02F3840412Ce",
+    orderId: 5,
+    batchId: 3,
+    clearingPriceUsd: 603,
+    owner: "0x534DCb2C226949B4E97b2e89de4cF26CB30581a1",
+    verifier: "0x8B1C86dcf0a40fa2C5e968EbdA04c0279A6a86B5",
+    stranger: "0x10C25228C0c1985D7cCAfd316AAacc709265D9FA",
+    discloseTx: "0x4b012ff6b8d15502eddc348e9c2b6570bac816a24a7a54dab88d5a79301e937d",
+    verifierDecryptMs: 10946,
+    bestExecution: {
+      attestationId: "0x8ac204c651618aab16c55aa59d6551ac462989e553bbaf8d210b7a09703a9347",
+      txHash: "0xa9c8b924c8f61d4622ced454250c8c5bd0ab1f70a2614186192fa14a4ffa2ab6",
+      blockNumber: 151457214,
+      passedHandle: "0x6d765f07876d635c4e5d7c4265a66f53b405fba451ff00000000000000610000",
+      verifierDecrypted: true,
+    },
+    fillAtLeast50: {
+      attestationId: "0x45e566b595ff7efeb2c3cf8ce7ff35e9a9b3ea0d0ff3218c0a2771a3aaa91710",
+      txHash: "0xea1b6af52118d0fbebc5431b2c3741671d3abf41491297aa40d1fc36597fa3c9",
+      blockNumber: 151457218,
+      minLots: 50,
+      passedHandle: "0x346a298216b55340d71e06eb483abd6810f060f111ff00000000000000610000",
+      verifierDecrypted: true,
+    },
+    aclIsolation: {
+      verifierOnBestExecAttestation: true,
+      verifierOnFillAtLeastAttestation: true,
+      verifierOnRawOrderFill: false,
+      verifierOnRawOrderLimit: false,
+      strangerOnBestExecAttestation: false,
+      ownerOnBestExecAttestation: true,
+    },
+  },
+  rollingLadderProof: {
+    minAnchorVolume: 10000,
+    initialLatestSettled: 0,
+    finalLatestSettled: 17,
+    trajectorySummary: "$600 -> $606 -> $612 -> $606 across Batches #13, #15, #17",
+    anchorBatches: [
+      {
+        name: "Anchor Move #1 (+1% Upward Discovery)",
+        batchId: 13,
+        sourceBefore: 0,
+        ladderId: "0x07eb789fbe727abfe4d452286478a2d94db950e020761ca939d84f55336fdb32",
+        centerBefore: 600,
+        result: {
+          ok: true,
+          k: 18,
+          clearingPrice: 606,
+          volume: 10200,
+          buyersRationed: true,
+          priority: 6800,
+          level: 10200,
+        },
+        latestSettledBefore: 0,
+        latestSettledAfter: 13,
+        settleTx: "0xc8a1fe1941f208a9ed1e79771679183160e946af22e06a8763c159da7cef1c9f",
+      },
+      {
+        name: "Anchor Move #2 (+1% Continued Upward Discovery)",
+        batchId: 15,
+        sourceBefore: 13,
+        ladderId: "0x8e35a67a6f83d3d0204b148b60daa65d903043c26912d2ea68d5134bae974aae",
+        centerBefore: 606,
+        result: {
+          ok: true,
+          k: 18,
+          clearingPrice: 612,
+          volume: 10500,
+          buyersRationed: true,
+          priority: 7000,
+          level: 10500,
+        },
+        latestSettledBefore: 13,
+        latestSettledAfter: 15,
+        settleTx: "0xac2dac683d5b68e9e292250b1354e1a581667933219d59399ff48a9a438d10dc",
+      },
+      {
+        name: "Anchor Move #3 (-1% Downward Reversal Discovery)",
+        batchId: 17,
+        sourceBefore: 15,
+        ladderId: "0x547a4f45916df21a4b67716fbde246f59313bf2d04d1256ebd677b0be83daedb",
+        centerBefore: 612,
+        result: {
+          ok: true,
+          k: 14,
+          clearingPrice: 606,
+          volume: 10200,
+          buyersRationed: true,
+          priority: 6800,
+          level: 10200,
+        },
+        latestSettledBefore: 15,
+        latestSettledAfter: 17,
+        settleTx: "0x8bf8645e4978a818e7c88bb32184e4f98f591a758ecf7896a7937e9d9671a20c",
+      },
+    ],
+    postAnchorOpenedBatch: {
+      batchId: 19,
+      source: 17,
+      ladderId: "0x8e35a67a6f83d3d0204b148b60daa65d903043c26912d2ea68d5134bae974aae",
+      centerPrice: 606,
+      minPrice: 558,
+      maxPrice: 651,
+      rollTx: "0x709b46d0d908e09224fad174e1911388e9011d4c8889ed9cfa0739bc13cacf96",
+    },
+  },
+  v6DynamicChallenge: {
+    walletAttribution: "Separate test wallet (ours, outside the 6 disclosed demo-MM wallets)",
+    crossBatchHandleReuseCount: 0,
+    batches: [
+      {
+        batchId: 20,
+        orderId: 59,
+        owner: "0x501Cc35D6CFd3438F8136a8fb7C7eC9699dd148A",
+        txHash: "0x410b4f1917bd7e02dc14ee364d5c0871b5fb8f566bf07124491a72c8301f6ad2",
+        settleTx: "0x3d6b467eff7d77e7ffdcc882d3cec4de8eceac827b6709d3203ce8e2f211415d",
+        ladderCenterUsd: 606,
+        limitLevel: 20,
+        limitPriceUsd: 618,
+        clearingPriceUsd: 603,
+        encryptMs: 17549,
+        decryptMs: 110891,
+        bidCount: 3,
+        askCount: 3,
+        result: {
+          ok: true,
+          k: 15,
+          volume: 2623,
+          buyersRationed: false,
+          priority: 2168,
+          level: 4550,
+        },
+        orderHandles: {
+          limit: "0x02ce15d1dc9d153098ab78e3a4e346da36430385b9ff00000000000000610200",
+          q: "0x11852351aaaaeb59903f6eeb7f7db2d59b27964ec0ff00000000000000610500",
+          fill: "0xacde36f1133143cf4212364bd84ec77b04fc5316daff00000000000000610500",
+          payment: "0xf1ef5d94ab5cf845d92783307a4596260aea0f2d45ff00000000000000610500",
+          refund: "0x943cbeb9755189e0b190fb332daccc26b603d9c7e5ff00000000000000610500",
+        },
+        decrypted: {
+          limit: 20,
+          q: 175,
+          fill: 175,
+          payment: 105525,
+          refund: 2625,
+          priceImprovementPerBnbUsd: 15,
+          priceImprovementPct: 2.43,
+        },
+        publicAttackerBounds: {
+          minFeasibleLots: 1,
+          maxFeasibleLots: 2623,
+          intervalWidthLots: 2622,
+          exactExtractionPossible: false,
+        },
+      },
+      {
+        batchId: 22,
+        orderId: 65,
+        owner: "0x501Cc35D6CFd3438F8136a8fb7C7eC9699dd148A",
+        txHash: "0x097a258844c9779694aa2ded6d54d9de87cae69aa10f86a52b57e4da94f3ac94",
+        settleTx: "0xc2ee3ffbb00fd10f0a6aa9425e8ba5cbac0a3e2412bb3da8cd9353198b2e627a",
+        ladderCenterUsd: 606,
+        limitLevel: 19,
+        limitPriceUsd: 615,
+        clearingPriceUsd: 609,
+        encryptMs: 4445,
+        decryptMs: 18857,
+        bidCount: 3,
+        askCount: 3,
+        result: {
+          ok: true,
+          k: 17,
+          volume: 1387,
+          buyersRationed: false,
+          priority: 1095,
+          level: 2686,
+        },
+        orderHandles: {
+          limit: "0x60383c2146420b248e6a4f18a4b497a093ee53031aff00000000000000610200",
+          q: "0xd356cd8e49f63d3360a03bd1ce6f29a2d33672f230ff00000000000000610500",
+          fill: "0xe6c55980c2940f46b135657435e9a1731a337d5131ff00000000000000610500",
+          payment: "0x37c411b9e5d13cfb52340c5c0734f3a2ee7f19ac80ff00000000000000610500",
+          refund: "0x4c32408a3aed85769c87230ae44aed801b5cf2f6e7ff00000000000000610500",
+        },
+        decrypted: {
+          limit: 19,
+          q: 230,
+          fill: 230,
+          payment: 140070,
+          refund: 1380,
+          priceImprovementPerBnbUsd: 6,
+          priceImprovementPct: 0.98,
+        },
+        publicAttackerBounds: {
+          minFeasibleLots: 1,
+          maxFeasibleLots: 2500,
+          intervalWidthLots: 2499,
+          exactExtractionPossible: false,
+        },
+      },
+    ],
   },
 };

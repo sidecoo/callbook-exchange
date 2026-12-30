@@ -71,7 +71,7 @@ export const ARCHITECTURE_BENCHMARK_MATRIX: readonly ArchitectureComparisonRow[]
     priceDiscovery:
       "Endogenous uniform clearing price p* maximizing encrypted volume across 32 ticks (0.5%/tick) with measurable price improvement",
     bookConfidentiality:
-      "All 32 per-level totals (DL_k, SL_k) remain contract-only ciphertexts permanently; only 6 aggregate clearing fields decrypt",
+      "Only clearing-boundary aggregates (A_p, A_lvl, T) publish after clearing; all other 32-level buckets stay contract-only ciphertexts with zero direct-read ACL",
     trustAndLiveness:
       "Zero admin, zero owner, non-upgradeable, no oracle dependency; 0-HCU sub-quorum fast-cancel + 1-hour permissionless abort()",
     academicReference:
@@ -89,7 +89,7 @@ export const ARCHITECTURE_BENCHMARK_MATRIX: readonly ArchitectureComparisonRow[]
     protocolModel: "Per-Tick Publicly Decrypted Batch Auctions",
     priceDiscovery: "Uniform clearing computed in plaintext after decrypting every tick bucket's aggregate buy/sell volume",
     bookConfidentiality:
-      "Cryptographic downgrade: decrypting all tick buckets exposes exact price & size of any single-order (sparse) tick",
+      "Reveals all 32 per-tick buckets every batch (exposing single-order sparse ticks), compared to Callbook's boundary-only aggregate release",
     trustAndLiveness: "Leaks entire orderbook depth histogram every batch; vulnerable to sparse-bucket deanonymization",
     academicReference:
       "Violates SoK (arXiv:2610.12535) Matching-phase confidentiality by leaking intermediate discovery state",
@@ -155,7 +155,7 @@ export const ACADEMIC_CITATIONS: readonly AcademicCitation[] = [
     title: "Indifferential Privacy: A New Paradigm and Its Applications to Optimal Matching in Dark Pool Auctions",
     venue: "arXiv:2502.13415",
     relevanceToCallbook:
-      "Argues FHE dark-pool matching faces severe compute bottlenecks; Callbook answers empirically with 5-bit mux + 6-step O(1) clearing strictly <= 14.71M HCU / <= 3.68M depth live on Chain 97.",
+      "Argues FHE dark-pool matching faces severe compute bottlenecks; Callbook answers with 5-bit mux + 6-step clearing measured at <= 14.71M HCU / <= 3.68M depth on the local FHEVM meter and executing live within Chain 97's 20M HCU / 5M depth caps.",
   },
 ] as const;
 

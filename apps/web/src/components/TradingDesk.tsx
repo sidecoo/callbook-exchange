@@ -109,7 +109,7 @@ export function TradingDesk({
   const [encryptElapsedSec, setEncryptElapsedSec] = useState<number>(0);
   const [liveSnapshot, setLiveSnapshot] = useState<LiveMarketSnapshot | null>(null);
   const [liveStatusMsg, setLiveStatusMsg] = useState<string>(
-    `Live on BSC Testnet (Chain 97, block 149,224,316): TwoSidedMarket ${CHAIN_97_ADDRESSES.TwoSidedMarket}, ConfidentialWBNB ${CHAIN_97_ADDRESSES.ConfidentialWBNB}, MarketFactory ${CHAIN_97_ADDRESSES.MarketFactory}. Click "Read Chain 97 State" to query the live book.`
+    `Live on BSC Testnet (Chain 97): TwoSidedMarket ${CHAIN_97_ADDRESSES.TwoSidedMarket}, ConfidentialWBNB ${CHAIN_97_ADDRESSES.ConfidentialWBNB}, CallbookComplianceAttester ${CHAIN_97_ADDRESSES.CallbookComplianceAttester}. Syncing live dynamic price ladder...`
   );
 
   // Operator expiry & live status (ERC-7984 time-bounded operators)
@@ -256,6 +256,26 @@ export function TradingDesk({
     }, 200);
     return () => window.clearInterval(timer);
   }, [isEncryptingOrder]);
+
+  // Auto-load live Chain-97 dynamic price ladder & batch state on entry in Testnet mode (skipped in jsdom unit tests)
+  useEffect(() => {
+    const isTestEnv = typeof navigator !== "undefined" && /jsdom/i.test(navigator.userAgent);
+    if (isTestEnv || mode !== "testnet" || !isAddress(marketAddressInput)) return;
+    let cancelled = false;
+    void readLiveMarketState(marketAddressInput as Address)
+      .then((snap) => {
+        if (cancelled) return;
+        setLiveSnapshot(snap);
+        const mid = snap.prices[Math.floor(snap.prices.length / 2)] ?? 600;
+        setLiveStatusMsg(
+          `Synced live Chain 97 Batch #${snap.currentBatch} (${snap.state}, center ${formatUsdPrice(mid)}, anchor #${snap.latestSettled}, ${snap.bidCount} bids / ${snap.askCount} asks).`
+        );
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [mode, marketAddressInput]);
 
   // Refresh live operator status when wallet connects in Testnet mode
   useEffect(() => {
@@ -1055,7 +1075,7 @@ export function TradingDesk({
           </p>
         </div>
         <p className="banner-disclosure">
-          Demo liquidity note: testnet demo market-maker wallets are self-operated; if a batch contains only your order plus demo wallets, the operator can infer your size by subtracting known orders from public totals.
+          Demo liquidity note: testnet demo counterparties use per-batch CSPRNG sizes and re-encrypted handles (fixing v5 static subtraction), while the demo operator still knows its own quotes in testnet batches.
         </p>
       </section>
 
@@ -1486,7 +1506,7 @@ export function TradingDesk({
                 </select>
                 {mode === "testnet" && (
                   <span className="muted-inline mono" style={{ fontSize: "0.75rem" }}>
-                    Demo MM counterparties quote L15–L17: Buy &ge; L16 or Sell &le; L16 crosses immediately.
+                    Live dynamic ladder center: {formatUsdPrice(centerPrice)}. Dynamic CSPRNG demo counterparties quote across ticks 12–21: Buy &ge; L17 or Sell &le; L15 crosses cleanly.
                   </span>
                 )}
               </div>

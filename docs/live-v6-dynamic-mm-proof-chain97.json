@@ -1,0 +1,139 @@
+{
+  "generatedAt": "2026-12-30T08:16:57.928Z",
+  "chainId": 97,
+  "marketAddress": "0xD0D4DEa970Ff4a908A964d094aCf84D79840301E",
+  "walletAttribution": "Separate test wallet (ours, outside the 6 disclosed demo-MM wallets)",
+  "crossBatchHandleReuseCount": 0,
+  "batches": [
+    {
+      "batchId": 20,
+      "orderId": 59,
+      "owner": "0x501Cc35D6CFd3438F8136a8fb7C7eC9699dd148A",
+      "txHash": "0x410b4f1917bd7e02dc14ee364d5c0871b5fb8f566bf07124491a72c8301f6ad2",
+      "settleTx": "0x3d6b467eff7d77e7ffdcc882d3cec4de8eceac827b6709d3203ce8e2f211415d",
+      "ladderCenterUsd": 606,
+      "limitLevel": 20,
+      "limitPriceUsd": 618,
+      "clearingPriceUsd": 603,
+      "encryptMs": 17549,
+      "decryptMs": 110891,
+      "bidCount": 3,
+      "askCount": 3,
+      "result": {
+        "ok": true,
+        "k": 15,
+        "volume": 2623,
+        "buyersRationed": false,
+        "priority": 2168,
+        "level": 4550
+      },
+      "handles": [
+        "0x1e73448ce5135a747caa73cb545b5e15ff3fcf36a9ff00000000000000610000",
+        "0x7f2f66f589d4f84c339aceb96b01fe3b235aa736caff00000000000000610200",
+        "0x7b0d50a995b9e3e342de0efb3b1420dae6a98c5988ff00000000000000610500",
+        "0xc18274d58cfd1d3112d75634d2d93b59cf9c77bae6ff00000000000000610000",
+        "0xf328965a7a2ac7afe20dbd62a145bccc9e6931d4baff00000000000000610500",
+        "0xb5f5fdf5bdc0bad928b26c9cee0b484914f4307556ff00000000000000610500"
+      ],
+      "orderHandles": {
+        "limit": "0x02ce15d1dc9d153098ab78e3a4e346da36430385b9ff00000000000000610200",
+        "q": "0x11852351aaaaeb59903f6eeb7f7db2d59b27964ec0ff00000000000000610500",
+        "fill": "0xacde36f1133143cf4212364bd84ec77b04fc5316daff00000000000000610500",
+        "payment": "0xf1ef5d94ab5cf845d92783307a4596260aea0f2d45ff00000000000000610500",
+        "refund": "0x943cbeb9755189e0b190fb332daccc26b603d9c7e5ff00000000000000610500"
+      },
+      "decrypted": {
+        "limit": 20,
+        "q": 175,
+        "fill": 175,
+        "payment": 105525,
+        "refund": 2625,
+        "priceImprovementPerBnbUsd": 15,
+        "priceImprovementPct": 2.43
+      },
+      "publicAttackerBounds": {
+        "minFeasibleLots": 1,
+        "maxFeasibleLots": 2623,
+        "intervalWidthLots": 2622,
+        "exactExtractionPossible": false
+      },
+      "counterpartyHandles": [
+        "0xf574fe9c216736ae0191cc3a8cde6abaf8296ddab0ff00000000000000610500",
+        "0x37c6df7e0055778d9c8c3fbb42568bafb524eac7ecff00000000000000610200",
+        "0x4c836799bfc94abc625c97be696832d3de1c913b37ff00000000000000610500",
+        "0x79462b8fac2c8b94109d28c2ad075b15a655c7c2c1ff00000000000000610200",
+        "0x26a8b5cc2cca5ef4e32c0682828872200f5edc61e3ff00000000000000610500",
+        "0x7c7cd6028e3f0d62577684a093e97bcac6b53ee1edff00000000000000610200",
+        "0x9361aafc800cdeafae44f41ef2a28a4ec801f615f2ff00000000000000610500",
+        "0xf1e1880c496bc7fd61ef3934a4e51b18f52f0b6f61ff00000000000000610200",
+        "0x097d7bd2a8c0132f1a782546e5a459f89efaf66507ff00000000000000610500",
+        "0x2637f5f1a67bce14943790b53304d94d05db2906d1ff00000000000000610200"
+      ]
+    },
+    {
+      "batchId": 22,
+      "orderId": 65,
+      "owner": "0x501Cc35D6CFd3438F8136a8fb7C7eC9699dd148A",
+      "txHash": "0x097a258844c9779694aa2ded6d54d9de87cae69aa10f86a52b57e4da94f3ac94",
+      "settleTx": "0xc2ee3ffbb00fd10f0a6aa9425e8ba5cbac0a3e2412bb3da8cd9353198b2e627a",
+      "ladderCenterUsd": 606,
+      "limitLevel": 19,
+      "limitPriceUsd": 615,
+      "clearingPriceUsd": 609,
+      "encryptMs": 4445,
+      "decryptMs": 18857,
+      "bidCount": 3,
+      "askCount": 3,
+      "result": {
+        "ok": true,
+        "k": 17,
+        "volume": 1387,
+        "buyersRationed": false,
+        "priority": 1095,
+        "level": 2686
+      },
+      "handles": [
+        "0xe5f3aaeef3c1e7446728eb6861c028e54655510dfeff00000000000000610000",
+        "0x82ed74132101674e6ab8bc7757efbc4134947bbf97ff00000000000000610200",
+        "0x2589af8805c196768a510fa3e7fac8a900e70fa537ff00000000000000610500",
+        "0x933f6a6400eea0bf8e59647f6e8d56273785a9e941ff00000000000000610000",
+        "0xe38f9a8dffecfcd80ad31808472ff125fff2254524ff00000000000000610500",
+        "0x6fc9e1849ab7d040bb3f06e03b661de5ce99b37becff00000000000000610500"
+      ],
+      "orderHandles": {
+        "limit": "0x60383c2146420b248e6a4f18a4b497a093ee53031aff00000000000000610200",
+        "q": "0xd356cd8e49f63d3360a03bd1ce6f29a2d33672f230ff00000000000000610500",
+        "fill": "0xe6c55980c2940f46b135657435e9a1731a337d5131ff00000000000000610500",
+        "payment": "0x37c411b9e5d13cfb52340c5c0734f3a2ee7f19ac80ff00000000000000610500",
+        "refund": "0x4c32408a3aed85769c87230ae44aed801b5cf2f6e7ff00000000000000610500"
+      },
+      "decrypted": {
+        "limit": 19,
+        "q": 230,
+        "fill": 230,
+        "payment": 140070,
+        "refund": 1380,
+        "priceImprovementPerBnbUsd": 6,
+        "priceImprovementPct": 0.98
+      },
+      "publicAttackerBounds": {
+        "minFeasibleLots": 1,
+        "maxFeasibleLots": 2500,
+        "intervalWidthLots": 2499,
+        "exactExtractionPossible": false
+      },
+      "counterpartyHandles": [
+        "0x5731d8f278bb6f6123690ebabbb033a310dde9731eff00000000000000610500",
+        "0xe27ca8b2096eed651d549d078b82c66f8cb402143cff00000000000000610200",
+        "0x0c2814bd355236cc9184448d93882ed6cdaeeecffdff00000000000000610500",
+        "0x3aac2d00757f97af5d3be49b2f87d40fa438efcb8fff00000000000000610200",
+        "0x535b5f42c86fa78d255acd31c8039b1d92c4a44dfeff00000000000000610500",
+        "0x420ec22d42b21dce32b46fab64b4b5258a02fe5fe9ff00000000000000610200",
+        "0x1151887b00663a3b2ac855ecb1f60af685caef9158ff00000000000000610500",
+        "0xe16822d540e60003da3e8017d3dd49e297d054c920ff00000000000000610200",
+        "0x9e927878032926325518c1d03c9cc6cad5b024b005ff00000000000000610500",
+        "0xbc6f4959a04553ebabc39130dfab9100f7c0c4ee8fff00000000000000610200"
+      ]
+    }
+  ]
+}

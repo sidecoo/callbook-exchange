@@ -15,7 +15,7 @@ export const MAINNET_READINESS_MATRIX: readonly ReadinessRow[] = [
   {
     area: "Multi-Chain & HCU Envelope",
     verified:
-      "ZamaMultiChainConfig verified (protocolId 10001 on chain 97, 1 on chain 56). All production calls verified <= 14.71M HCU and <= 3.68M depth vs chain 97 caps (20M HCU / 5M depth).",
+      "ZamaMultiChainConfig verified (protocolId 10001 on chain 97, 1 on chain 56). All production calls measured <= 14.71M HCU and <= 3.68M depth on the local FHEVM meter and execute live within Chain 97's 20M HCU / 5M depth caps.",
     mainnetPrerequisite:
       "Mainnet HCULimit parameters: Chain 97 currently enforces no per-block HCU cap. Mainnet may introduce per-block ceilings or tighter per-tx limits that must be re-verified on chain 56.",
   },
@@ -58,6 +58,7 @@ export interface NetworkAddressRow {
 
 export const NETWORK_ADDRESSES: readonly NetworkAddressRow[] = [
   { network: "BSC Testnet (97)", asset: "Callbook TwoSidedMarket (cWBNB/cUSDCMock)", address: "0xD0D4DEa970Ff4a908A964d094aCf84D79840301E", status: "Live on Chain 97 (EIP-1167 clone · block 149,224,316)" },
+  { network: "BSC Testnet (97)", asset: "Callbook ComplianceAttester (1-Bit Plugin)", address: "0xb4BC7d80c0E34eAF90e5FbD5743A02F3840412Ce", status: "Live on Chain 97 (Sourcify exact_match · zero core redeploy)" },
   { network: "BSC Testnet (97)", asset: "Callbook ConfidentialWBNB (cWBNB)", address: "0xA4F5dD56813f1AC0d1382cFBB8f298714e2031D4", status: "Live on Chain 97 (Sourcify exact_match)" },
   { network: "BSC Testnet (97)", asset: "Callbook MarketFactory", address: "0x5F10600E297839cC0BeCDF0e7730ec65aC602c2c", status: "Live on Chain 97 (Sourcify match)" },
   { network: "BSC Testnet (97)", asset: "Callbook TwoSidedMarket (Impl)", address: "0x220384A170F31625e7f71b04F8514F1bE5386164", status: "Live on Chain 97 (Sourcify match)" },

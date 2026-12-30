@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ConservationProof } from "./components/ConservationProof";
+import { CrackThisOrder } from "./components/CrackThisOrder";
+import { GuestTradeSandbox } from "./components/GuestTradeSandbox";
 import { LiveProofExplorer } from "./components/LiveProofExplorer";
 import { OrderWatchingLab } from "./components/OrderWatchingLab";
 import { TopBar, type AppMode } from "./components/TopBar";
@@ -23,18 +25,17 @@ import { isAddress } from "viem";
 const GITHUB_REPO_URL = "https://github.com/sidecoo/callbook-exchange";
 const DEMO_VIDEO_URL = "https://youtu.be/VRZhWmKpqRs";
 
-type TabId = "liveproofs" | "desk" | "proof" | "lab" | "visibility";
+type TabId = "trade" | "crack" | "proofs" | "how";
 
 const TABS: { id: TabId; label: string; tag: string }[] = [
-  { id: "liveproofs", label: "Live Chain-97 Proofs", tag: "KMS · ACL" },
-  { id: "desk", label: "Trading Desk", tag: "K=32 · 60s" },
-  { id: "proof", label: "24-Batch & HCU Proof", tag: "0 Dust · <=15M" },
-  { id: "lab", label: "Order-Watching Lab", tag: "3-Venue Sim" },
-  { id: "visibility", label: "Visibility & Readiness", tag: "ACL · Chain 56" },
+  { id: "trade", label: "Trade", tag: "1-Click Live" },
+  { id: "crack", label: "Crack It", tag: "v5 vs v6" },
+  { id: "proofs", label: "Proofs", tag: "Chain 97 · ACL" },
+  { id: "how", label: "How It Works", tag: "24-Batch · Model" },
 ];
 
 export function App() {
-  const [activeTab, setActiveTab] = useState<TabId>("liveproofs");
+  const [activeTab, setActiveTab] = useState<TabId>("trade");
   const [mode, setMode] = useState<AppMode>("testnet");
   const [wallet, setWallet] = useState<WalletSession | null>(null);
   const [walletError, setWalletError] = useState<string | null>(null);
@@ -45,11 +46,10 @@ export function App() {
   const fheInitPromiseRef = useRef<Promise<BrowserFheSession | null> | null>(null);
   const fheSessionRef = useRef<BrowserFheSession | null>(null);
   const tabRefs = useRef<Record<TabId, HTMLButtonElement | null>>({
-    desk: null,
-    liveproofs: null,
-    proof: null,
-    lab: null,
-    visibility: null,
+    trade: null,
+    crack: null,
+    proofs: null,
+    how: null,
   });
 
   const wasmStatus = useMemo(() => detectWasmIsolation(), []);
@@ -59,7 +59,6 @@ export function App() {
   }, []);
 
   // Background preload of @zama-fhe/sdk Web Worker & FHE key material on page idle
-  // (eliminates the ~6s cold wait when judges switch to Trading Desk; skipped in unit test/jsdom env).
   useEffect(() => {
     const isTestEnv =
       typeof navigator !== "undefined" && /jsdom/i.test(navigator.userAgent);
@@ -86,7 +85,6 @@ export function App() {
         })
         .catch(() => {
           if (!cancelled) {
-            // Leave cleanly unloaded so manual Initialize button stays available without alarming error banner.
             setLiveFheSdkStatus("unloaded");
           }
           return null;
@@ -124,7 +122,6 @@ export function App() {
     };
   }, [fheSession]);
 
-  // Listen to EIP-1193 account/chain switches so FHE session never signs with a stale wallet or wrong chain.
   useEffect(() => {
     if (!wallet) return;
     return subscribeWalletEvents({
@@ -203,7 +200,6 @@ export function App() {
   };
 
   const handleInitFheSdk = async (relayerUrl?: string, explicitWallet?: WalletSession | null) => {
-    // If background preload is currently running, wait for it to finish cleanly before binding the signer session.
     if (fheInitPromiseRef.current) {
       await fheInitPromiseRef.current.catch(() => undefined);
     }
@@ -351,50 +347,65 @@ export function App() {
       </nav>
 
       <main className="main-stage">
-        <div role="tabpanel" aria-labelledby="tab-desk" hidden={activeTab !== "desk"}>
-          {activeTab === "desk" && (
-            <TradingDesk
-              mode={mode}
-              wasmStatus={wasmStatus}
-              fheSession={fheSession}
-              liveFheSdkStatus={liveFheSdkStatus}
-              liveFheSdkError={liveFheSdkError}
-              onInitFheSdk={handleInitFheSdk}
-              wallet={wallet}
-              onConnectWallet={handleConnectWallet}
-              onSwitchTestnet={handleSwitchTestnet}
-            />
+        <div role="tabpanel" aria-labelledby="tab-trade" hidden={activeTab !== "trade"}>
+          {activeTab === "trade" && (
+            <div className="trade-stage-stack">
+              <GuestTradeSandbox
+                fheSession={fheSession}
+                liveFheSdkStatus={liveFheSdkStatus}
+                fhePreloaded={fhePreloaded}
+                onEnsureFheSession={handleEnsureZeroWalletFheSession}
+                onJumpToCrackIt={() => handleSelectTab("crack")}
+                onJumpToProofs={() => handleSelectTab("proofs")}
+              />
+              <CrackThisOrder compact={true} onOpenFullChallenge={() => handleSelectTab("crack")} />
+              <TradingDesk
+                mode={mode}
+                wasmStatus={wasmStatus}
+                fheSession={fheSession}
+                liveFheSdkStatus={liveFheSdkStatus}
+                liveFheSdkError={liveFheSdkError}
+                onInitFheSdk={handleInitFheSdk}
+                wallet={wallet}
+                onConnectWallet={handleConnectWallet}
+                onSwitchTestnet={handleSwitchTestnet}
+              />
+            </div>
           )}
         </div>
 
-        <div role="tabpanel" aria-labelledby="tab-liveproofs" hidden={activeTab !== "liveproofs"}>
-          {activeTab === "liveproofs" && (
+        <div role="tabpanel" aria-labelledby="tab-crack" hidden={activeTab !== "crack"}>
+          {activeTab === "crack" && (
+            <div className="proof-layout">
+              <CrackThisOrder />
+            </div>
+          )}
+        </div>
+
+        <div role="tabpanel" aria-labelledby="tab-proofs" hidden={activeTab !== "proofs"}>
+          {activeTab === "proofs" && (
             <LiveProofExplorer
               fheSession={fheSession}
               liveFheSdkStatus={liveFheSdkStatus}
               liveFheSdkError={liveFheSdkError}
               fhePreloaded={fhePreloaded}
               onEnsureFheSession={handleEnsureZeroWalletFheSession}
-              onOpenTradingDesk={() => handleSelectTab("desk")}
+              onOpenTradingDesk={() => handleSelectTab("trade")}
             />
           )}
         </div>
 
-        <div role="tabpanel" aria-labelledby="tab-proof" hidden={activeTab !== "proof"}>
-          {activeTab === "proof" && <ConservationProof />}
-        </div>
-
-        <div role="tabpanel" aria-labelledby="tab-lab" hidden={activeTab !== "lab"}>
-          {activeTab === "lab" && <OrderWatchingLab />}
-        </div>
-
-        <div role="tabpanel" aria-labelledby="tab-visibility" hidden={activeTab !== "visibility"}>
-          {activeTab === "visibility" && (
-            <VisibilityReadiness
-              wallet={wallet}
-              onConnectWallet={handleConnectWallet}
-              onSwitchTestnet={handleSwitchTestnet}
-            />
+        <div role="tabpanel" aria-labelledby="tab-how" hidden={activeTab !== "how"}>
+          {activeTab === "how" && (
+            <div className="how-stage-stack">
+              <OrderWatchingLab />
+              <ConservationProof />
+              <VisibilityReadiness
+                wallet={wallet}
+                onConnectWallet={handleConnectWallet}
+                onSwitchTestnet={handleSwitchTestnet}
+              />
+            </div>
           )}
         </div>
       </main>

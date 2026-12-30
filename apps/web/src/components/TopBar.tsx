@@ -73,7 +73,7 @@ export function TopBar({
           </svg>
           <div>
             <div className="brand-title">Callbook Exchange</div>
-            <div className="brand-pair mono">cWBNB / cUSDCMock · K=32 · 60s Batch</div>
+            <div className="brand-pair mono">cWBNB / cUSDCMock · 32-Tick Sealed Batch</div>
           </div>
         </div>
 
@@ -135,7 +135,7 @@ export function TopBar({
           target="_blank"
           rel="noopener noreferrer"
           className="topbar-link mono"
-          title="Watch the 1:22 Callbook Exchange demo video on YouTube"
+          title="Watch the Callbook Exchange demo video on YouTube"
         >
           Demo Video ↗
         </a>

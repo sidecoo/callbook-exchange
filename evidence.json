@@ -90,8 +90,8 @@
   {
     "kind": "test",
     "ref": "apps/web/src/test/callbook.test.tsx",
-    "what": "23/23 web terminal tests + typecheck + Vite build + headless Chromium CSP E2E passed: background-preloaded @zama-fhe/sdk 3.9.2 (0.0s ready after background preload in Chromium, 0 CSP/console errors), 1-Click setup, revocable BNB_ACL_HOST IACL delegation & ConfidentialTokenWrappersRegistry badges, Live On-Chain Forensic Diff (0-byte calldata delta), BNB 5 Exposure Surfaces & academic benchmark, Goldsky pipeline & ZAMA_INTEGRATION checks, fail-closed chainId=97 guard (RT-04), and 10x9 THREAT-MODEL.md §1 <-> visibility.json cell-for-cell parity",
-    "at": "2026-12-23T15:44:54Z"
+    "what": "30/30 web terminal tests + typecheck + Vite build + headless Chromium CSP E2E passed: Trade-first hero, 1-Click Guest Chain-97 Trade sandbox, Crack This Order v5 vs v6 interactive challenge, 8-Probe BNB_ACL_HOST isolation matrix, 1-bit CallbookComplianceAttester proof, rolling ladder discovery, Forensic Diff (0-byte calldata delta), fail-closed chainId=97 guard (RT-04), and 10x9 THREAT-MODEL.md §1 <-> visibility.json parity",
+    "at": "2026-12-30T08:20:00Z"
   },
   {
     "kind": "deploy",
@@ -160,7 +160,7 @@
     "kind": "live-settlement",
     "chain": "bsc-testnet",
     "ref": "0x2fdd7a3cb7c5dfb3f5665c503b10cf1bdc16cd031da04bd39ce2911782db5165",
-    "what": "Instant-counterparty Demo MM live test (Batch #9, 1 external BUY order #17 50 lots @ $609 + 5 event-triggered pre-encrypted demo counterparties): settled via Relayer v2 KMS at k*=16 ($600/BNB), T=170 lots, claimed by 101.9 MB RSS keeper, and externally user-decrypted (fill=50, payment=30000, refund=450, +$9/BNB +1.48% improvement); recorded in docs/live-demo-mm-proof-chain97.json",
+    "what": "Legacy v5 Demo MM live test (Batch #9, 1 separate test wallet (ours) BUY order #17 50 lots @ $609 + 5 event-triggered demo counterparties): settled via Relayer v2 KMS at k*=16 ($600/BNB), T=170 lots, claimed by 101.9 MB RSS keeper, and user-decrypted by that separate test wallet (ours) (fill=50, payment=30000, refund=450, +$9/BNB +1.48% improvement); static v5 bot subtraction flaw later fixed in v6 CSPRNG dynamic bot and surfaced in CrackThisOrder; recorded in docs/live-demo-mm-proof-chain97.json",
     "at": "2026-12-19T11:14:41Z"
   },
   {
@@ -180,7 +180,35 @@
   {
     "kind": "audit",
     "ref": "contracts/script/fhevm-lint.mjs",
-    "what": "fhEVM 12-rule static security linter + CI workflow (.github/workflows/ci.yml): 6 production files scanned, 0 errors, 2 EIP-4337 allowTransient advisory warnings; cross-checked against upstream fhevm-lint v1.0.0 with all 3 ZamaMultiChainConfig/ERC-7984-interface false positives documented in docs/STATIC-ANALYSIS.md",
-    "at": "2026-12-23T15:38:00Z"
+    "what": "fhEVM 12-rule static security linter + CI workflow (.github/workflows/ci.yml): 7 production files scanned (including CallbookComplianceAttester.sol), 0 errors, 2 EIP-4337 allowTransient advisory warnings; upstream fhevm-lint v1.0.0 3 false positives documented with minimal reproductions in docs/UPSTREAM-ZAMA-FHEVM-ISSUE.md",
+    "at": "2026-12-30T07:54:00Z"
+  },
+  {
+    "kind": "deploy",
+    "chain": "bsc-testnet",
+    "ref": "0xd17f737288ce099fcc7d3b6974b64368120bd98904ef66fb534c394d41d0b9e0",
+    "what": "Deployed zero-redeploy CallbookComplianceAttester plugin at 0xb4BC7d80c0E34eAF90e5FbD5743A02F3840412Ce (block 151457182, protocolId=10001, 5/5 Foundry ComplianceAttesterTest PASS, 0 fhevm-lint errors/warnings); Sourcify verified (exact_match)",
+    "at": "2026-12-30T07:55:29Z"
+  },
+  {
+    "kind": "live-disclosure",
+    "chain": "bsc-testnet",
+    "ref": "0xa9c8b924c8f61d4622ced454250c8c5bd0ab1f70a2614186192fa14a4ffa2ab6",
+    "what": "1-Bit Confidential Compliance Attestations on existing settled Order #5 via CallbookComplianceAttester (zero core redeploy): disclose(5, attester) 0x4b01...937d, proveBestExecution 0xa9c8...2ab6, proveFillAtLeast(50) 0xea1b...a3c9; zero-fund verifier (0x8B1C...86B5) user-decrypted both 1-bit ebool proofs == true in 10,946 ms while BNB_ACL_HOST.persistAllowed on raw order fill & limit remained strictly false; recorded in docs/live-v6-attester-proof-chain97.json",
+    "at": "2026-12-30T07:57:34Z"
+  },
+  {
+    "kind": "live-settlement",
+    "chain": "bsc-testnet",
+    "ref": "0x8bf8645e4978a818e7c88bb32184e4f98f591a758ecf7896a7937e9d9671a20c",
+    "what": "Endogenous Rolling Price-Ladder Discovery (3 qualifying live Chain-97 batches with volume >= 10,000 lots across 6 disclosed demo wallets): Batch #13 ($600 -> $606, T=10,200, latestSettled 0->13, tx 0xc8a1...1c9f), Batch #15 ($606 -> $612, T=10,500, latestSettled 13->15, tx 0xac2d...10dc), Batch #17 ($612 -> $606, T=10,200, latestSettled 15->17, tx 0x8bf8...a20c) -> Batch #19 opened with source=#17 and center=$606; recorded in docs/live-v6-ladder-move-chain97.json",
+    "at": "2026-12-30T08:08:53Z"
+  },
+  {
+    "kind": "live-settlement",
+    "chain": "bsc-testnet",
+    "ref": "0x3d6b467eff7d77e7ffdcc882d3cec4de8eceac827b6709d3203ce8e2f211415d",
+    "what": "v6 CSPRNG Dynamic Demo-MM Live Proof (2 consecutive separate-test-wallet batches, 0/50 exact extractions in adversarial sim, 0 reused ciphertext handles across batches): Batch #20 Order #59 (175 lots @ $618 -> cleared $603, +$15/BNB = +2.43%, T=2,623, public interval width 2,622 lots) & Batch #22 Order #65 (230 lots @ $615 -> cleared $609, +$6/BNB = +0.98%, T=1,387, public interval width 2,499 lots, settle 0xc2ee...627a); recorded in docs/live-v6-dynamic-mm-proof-chain97.json",
+    "at": "2026-12-30T08:16:57Z"
   }
 ]

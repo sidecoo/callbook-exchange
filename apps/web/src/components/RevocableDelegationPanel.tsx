@@ -300,7 +300,11 @@ export function RevocableDelegationPanel({
         </div>
 
         <p className="privacy-tip" style={{ marginTop: "0.5rem" }}>
-          <strong>Zama ACL Scope Note:</strong> {activeTargetMeta.scopeNote}
+          <strong>Zama ACL Scope &amp; Revocation Boundary:</strong> {activeTargetMeta.scopeNote} Revocation immediately
+          blocks future KMS re-encryption requests on <code>BNB_ACL_HOST</code>, but cannot erase plaintexts a delegate
+          already decrypted before revocation. Note: Zama Gateway (Chain 10901) logs decryption requester addresses;
+          traders can isolate metadata by granting per-order <code>disclose(orderId, ephemeralViewer)</code> to a
+          zero-fund viewing address.
         </p>
 
         <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap", alignItems: "center", marginTop: "0.6rem" }}>
