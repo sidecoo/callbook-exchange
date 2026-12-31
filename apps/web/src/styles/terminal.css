@@ -2036,7 +2036,132 @@ code {
 @media (max-width: 960px) {
   .hero-value-strip,
   .crack-grid,
+  .breakin-grid,
+  .spec-band-grid,
   .guest-outcome-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ============================================================
+ * Wave C1: Live Relayer Break-In Probe & BSC Mainnet Spec Band
+ * ============================================================ */
+
+.breakin-panel {
+  border-color: rgba(224, 93, 111, 0.38);
+}
+
+.breakin-head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.breakin-target-strip {
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-void);
+  border: 1px solid var(--border-subtle);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 11.5px;
+  color: var(--text-secondary);
+}
+
+.breakin-grid,
+.spec-band-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin-top: 12px;
+}
+
+.breakin-meta-kv {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  padding: 9px 10px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  font-size: 11.5px;
+  word-break: break-all;
+}
+
+.breakin-meta-kv > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.relayer-verdict-box {
+  padding: 10px;
+  background: rgba(224, 93, 111, 0.08);
+  border: 1px solid rgba(224, 93, 111, 0.42);
+  border-radius: var(--radius-sm);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 11.5px;
+}
+
+.relayer-verdict-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.relayer-error-code {
+  font-size: 12px;
+}
+
+.relayer-raw-pre {
+  margin: 0;
+  padding: 8px 10px;
+  background: var(--bg-void);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 180px;
+  overflow-y: auto;
+}
+
+.sandwich-tx-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  font-size: 11.5px;
+}
+
+.sandwich-tx-row {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+}
+
+.spec-sheet-table td,
+.spec-sheet-table th {
+  vertical-align: top;
+}
+
+@media (max-width: 720px) {
+  .breakin-meta-kv,
+  .sandwich-tx-row {
     grid-template-columns: 1fr;
   }
 }

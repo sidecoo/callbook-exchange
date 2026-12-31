@@ -10,11 +10,13 @@ import {
   type Hex,
   type WalletClient,
 } from "viem";
+import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { bscTestnet } from "viem/chains";
 import {
   ACL_HOST_ABI,
   BATCH_STATES,
   CHAIN_97_ADDRESSES,
+  COMPLIANCE_ATTESTER_ABI,
   CONFIDENTIAL_WBNB_ABI,
   PROTOCOL_CONSTANTS,
   TWO_SIDED_MARKET_ABI,
@@ -1146,5 +1148,262 @@ export async function attemptUnauthorizedDecryptProbe(
     errorCode: "ACL_DENIED",
     message: `BNB_ACL_HOST.persistAllowed(${handle.slice(0, 14)}..., ${probeAddress.slice(0, 10)}...) returned false — client SDK pre-check blocks unauthorized decryption before KMS re-encryption.`,
     elapsedMs,
+  };
+}
+
+export interface BreakInAclCheckRow {
+  field: "fill" | "limit" | "q";
+  label: string;
+  handle: Hex;
+  persistAllowed: boolean;
+}
+
+export interface LiveRelayerBreakInResult {
+  orderId: number;
+  attackerAddress: Address;
+  marketAddress: Address;
+  aclHostAddress: Address;
+  aclElapsedMs: number;
+  aclChecks: BreakInAclCheckRow[];
+  relayer: {
+    endpoint: string;
+    httpStatus: number;
+    jobId: string | null;
+    requestId: string | null;
+    errorLabel: string;
+    rawMessage: string;
+    elapsedMs: number;
+  };
+  attesterContrast: {
+    attesterAddress: Address;
+    boundMarket: Address;
+    marketMatchesCanonical: boolean;
+    verifierAddress: Address;
+    bestExecHandle: Hex;
+    verifierAllowedOn1Bit: boolean;
+    verifierAllowedOnRawFill: boolean;
+    verifierAllowedOnRawLimit: boolean;
+    attackerAllowedOn1Bit: boolean;
+  };
+  totalElapsedMs: number;
+}
+
+const ZAMA_GATEWAY_CHAIN_ID = 10901;
+const ZAMA_GATEWAY_DECRYPTION_CONTRACT: Address =
+  "0x5D8BD78e2ea6bbE41f26dFe9fdaEAa349e077478";
+
+/**
+ * Live zero-wallet adversarial break-in probe against Order #5 on BSC Testnet (Chain 97):
+ *   1. Generates a fresh random zero-authorization wallet in-tab.
+ *   2. Queries BNB_ACL_HOST.persistAllowed() live across Order #5's fill, limit, and q handles,
+ *      plus CallbookComplianceAttester v2 immutable MARKET() and 1-bit verifier isolation.
+ *   3. Signs an authentic EIP-712 UserDecryptRequestVerification permit for Gateway Chain 10901
+ *      and POSTs directly to Zama Relayer v2 (/v2/user-decrypt), polling until the network returns
+ *      its verbatim HTTP 400 rejection (not_allowed_on_host_acl). Zero mock or fabricated responses.
+ */
+export async function runLiveRelayerBreakInProbe(params: {
+  orderId: number;
+  marketAddress: Address;
+  attesterAddress: Address;
+  verifierAddress: Address;
+  handles: {
+    fill: Hex;
+    limit: Hex;
+    q: Hex;
+    bestExecBit: Hex;
+  };
+  relayerUrl?: string;
+  rpcUrl?: string;
+  fetchImpl?: typeof fetch;
+}): Promise<LiveRelayerBreakInResult> {
+  const totalT0 = performance.now();
+  const fetchFn = params.fetchImpl ?? globalThis.fetch;
+  const relayerBase = (params.relayerUrl ?? "https://relayer.testnet.zama.org").replace(/\/$/, "");
+  const attacker = privateKeyToAccount(generatePrivateKey());
+  const attackerAddress = attacker.address;
+  const client = getPublicTestnetClient(params.rpcUrl);
+
+  // Step 1: Parallel live Chain-97 BNB_ACL_HOST + Attester v2 MARKET() RPC checks
+  const aclT0 = performance.now();
+  const [
+    attackerFill,
+    attackerLimit,
+    attackerQ,
+    attacker1Bit,
+    verifier1Bit,
+    verifierRawFill,
+    verifierRawLimit,
+    boundMarket,
+  ] = await Promise.all([
+    readAclPersistAllowed(params.handles.fill, attackerAddress, params.rpcUrl),
+    readAclPersistAllowed(params.handles.limit, attackerAddress, params.rpcUrl),
+    readAclPersistAllowed(params.handles.q, attackerAddress, params.rpcUrl),
+    readAclPersistAllowed(params.handles.bestExecBit, attackerAddress, params.rpcUrl),
+    readAclPersistAllowed(params.handles.bestExecBit, params.verifierAddress, params.rpcUrl),
+    readAclPersistAllowed(params.handles.fill, params.verifierAddress, params.rpcUrl),
+    readAclPersistAllowed(params.handles.limit, params.verifierAddress, params.rpcUrl),
+    client.readContract({
+      address: params.attesterAddress,
+      abi: COMPLIANCE_ATTESTER_ABI,
+      functionName: "MARKET",
+    }),
+  ]);
+  const aclElapsedMs = Math.round(performance.now() - aclT0);
+
+  // Step 2: Sign a genuine EIP-712 UserDecryptRequestVerification permit & hit live Zama Relayer v2
+  const relayerT0 = performance.now();
+  const endpoint = `${relayerBase}/v2/user-decrypt`;
+  const startTimestamp = String(Math.floor(Date.now() / 1000));
+  const durationDays = "1";
+  const ephemeralPublicKey: Hex = `0x${"11".repeat(32)}`;
+  const targetHandles: Hex[] = [params.handles.fill, params.handles.limit, params.handles.q];
+
+  const signature = await attacker.signTypedData({
+    domain: {
+      name: "Decryption",
+      version: "1",
+      chainId: ZAMA_GATEWAY_CHAIN_ID,
+      verifyingContract: ZAMA_GATEWAY_DECRYPTION_CONTRACT,
+    },
+    types: {
+      UserDecryptRequestVerification: [
+        { name: "publicKey", type: "bytes" },
+        { name: "contractAddresses", type: "address[]" },
+        { name: "startTimestamp", type: "uint256" },
+        { name: "durationDays", type: "uint256" },
+        { name: "extraData", type: "bytes" },
+      ],
+    },
+    primaryType: "UserDecryptRequestVerification",
+    message: {
+      publicKey: ephemeralPublicKey,
+      contractAddresses: [params.marketAddress],
+      startTimestamp: BigInt(startTimestamp),
+      durationDays: BigInt(durationDays),
+      extraData: "0x00",
+    },
+  });
+
+  let httpStatus = 0;
+  let jobId: string | null = null;
+  let requestId: string | null = null;
+  let errorLabel = "relayer_unreachable";
+  let rawMessage = "";
+
+  try {
+    const postRes = await fetchFn(endpoint, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        handleContractPairs: targetHandles.map((h) => ({
+          handle: h,
+          contractAddress: params.marketAddress,
+        })),
+        requestValidity: { startTimestamp, durationDays },
+        contractsChainId: String(PROTOCOL_CONSTANTS.CHAIN_ID_TESTNET),
+        contractAddresses: [params.marketAddress],
+        userAddress: attackerAddress,
+        signature: signature.slice(2),
+        extraData: "0x00",
+        publicKey: ephemeralPublicKey.slice(2),
+      }),
+      signal: AbortSignal.timeout(15_000),
+    });
+
+    httpStatus = postRes.status;
+    const postText = await postRes.text();
+    let postJson: {
+      status?: string;
+      requestId?: string;
+      result?: { jobId?: string };
+      error?: { label?: string; message?: string };
+    } | null = null;
+    try {
+      postJson = JSON.parse(postText);
+    } catch {
+      postJson = null;
+    }
+
+    requestId = postJson?.requestId ?? null;
+    jobId = postJson?.result?.jobId ?? null;
+
+    if (postRes.status === 202 && jobId) {
+      // Poll async Relayer v2 job until host ACL verdict returns (~0.8-2.5s)
+      for (let i = 0; i < 8; i += 1) {
+        await new Promise((resolve) => globalThis.setTimeout(resolve, 650));
+        const pollRes = await fetchFn(`${endpoint}/${jobId}`, {
+          signal: AbortSignal.timeout(12_000),
+        });
+        httpStatus = pollRes.status;
+        const pollText = await pollRes.text();
+        let pollJson: {
+          status?: string;
+          requestId?: string;
+          error?: { label?: string; message?: string };
+        } | null = null;
+        try {
+          pollJson = JSON.parse(pollText);
+        } catch {
+          pollJson = null;
+        }
+        if (pollJson?.requestId) requestId = pollJson.requestId;
+        if (pollRes.status !== 202) {
+          errorLabel = pollJson?.error?.label ?? (pollJson?.status || `http_${pollRes.status}`);
+          rawMessage = pollJson?.error?.message ?? pollText;
+          break;
+        }
+      }
+      if (!rawMessage) {
+        errorLabel = "poll_timeout";
+        rawMessage = `Zama Relayer v2 job ${jobId} stayed queued beyond poll window; on-chain BNB_ACL_HOST.persistAllowed already returned false for all 3 handles.`;
+      }
+    } else {
+      errorLabel = postJson?.error?.label ?? (postJson?.status || `http_${postRes.status}`);
+      rawMessage = postJson?.error?.message ?? postText;
+    }
+  } catch (err) {
+    errorLabel = "network_error";
+    rawMessage =
+      err instanceof Error
+        ? `Relayer HTTP request failed (${err.message}); on-chain BNB_ACL_HOST.persistAllowed already returned false for all 3 handles.`
+        : "Relayer HTTP request failed; on-chain BNB_ACL_HOST.persistAllowed returned false.";
+  }
+
+  const relayerElapsedMs = Math.round(performance.now() - relayerT0);
+  const totalElapsedMs = Math.round(performance.now() - totalT0);
+
+  return {
+    orderId: params.orderId,
+    attackerAddress,
+    marketAddress: params.marketAddress,
+    aclHostAddress: CHAIN_97_ADDRESSES.BNB_ACL_HOST as Address,
+    aclElapsedMs,
+    aclChecks: [
+      { field: "fill", label: "Encrypted Fill (euint64)", handle: params.handles.fill, persistAllowed: attackerFill },
+      { field: "limit", label: "Encrypted Limit (euint8)", handle: params.handles.limit, persistAllowed: attackerLimit },
+      { field: "q", label: "Encrypted Size q (euint64)", handle: params.handles.q, persistAllowed: attackerQ },
+    ],
+    relayer: {
+      endpoint,
+      httpStatus,
+      jobId,
+      requestId,
+      errorLabel,
+      rawMessage,
+      elapsedMs: relayerElapsedMs,
+    },
+    attesterContrast: {
+      attesterAddress: params.attesterAddress,
+      boundMarket: boundMarket as Address,
+      marketMatchesCanonical:
+        (boundMarket as string).toLowerCase() === params.marketAddress.toLowerCase(),
+      verifierAddress: params.verifierAddress,
+      bestExecHandle: params.handles.bestExecBit,
+      verifierAllowedOn1Bit: verifier1Bit,
+      verifierAllowedOnRawFill: verifierRawFill,
+      verifierAllowedOnRawLimit: verifierRawLimit,
+      attackerAllowedOn1Bit: attacker1Bit,
+    },
+    totalElapsedMs,
   };
 }

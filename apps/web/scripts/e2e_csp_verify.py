@@ -131,6 +131,13 @@ def main() -> int:
                 """
             )
 
+            relayer_400_seen: list[str] = []
+            page.on(
+                "response",
+                lambda resp: relayer_400_seen.append(resp.url)
+                if resp.status == 400 and "relayer.testnet.zama.org/v2/user-decrypt" in resp.url
+                else None,
+            )
             page.on(
                 "console",
                 lambda msg: console_errors.append(msg.text)
@@ -148,10 +155,17 @@ def main() -> int:
             assert iso["isolated"] is True, "crossOriginIsolated must be true"
             assert iso["sab"] is True, "SharedArrayBuffer must be available"
 
-            # 2. Verify Trade default tab + v6 hero + auto-synced Chain-97 state
+            # 2. Verify Trade default tab + v6 hero + auto-synced Chain-97 state + Live Relayer Break-In probe
             page.get_by_role("heading", name="Trade size without showing size. Try to break it.").wait_for(timeout=10_000)
             page.get_by_text("Synced live Chain 97 Batch").wait_for(timeout=25_000)
             print("[e2e] Default Trade tab rendered and auto-synced live Chain-97 ladder")
+
+            t_brk = time.time()
+            page.get_by_role("button", name="Try to Break Into Order #5 (Live Zama ACL + Relayer Probe)").click()
+            page.get_by_text("ATTACK REFUSED LIVE").wait_for(timeout=25_000)
+            raw_relayer_msg = page.locator(".relayer-raw-pre").inner_text(timeout=10_000)
+            assert "check=isAllowed(user 0x" in raw_relayer_msg, f"Unexpected relayer refusal payload: {raw_relayer_msg}"
+            print(f"[e2e] Live Zama ACL + Relayer v2 Break-In probe returned verbatim ACL rejection in {time.time() - t_brk:.1f}s")
 
             # 3. Verify Crack It tab
             page.get_by_role("tab", name="Crack It").click()
@@ -210,10 +224,20 @@ def main() -> int:
             csp_violations = page.evaluate("() => window.__cspViolations")
             browser.close()
 
+        # Filter only the single intentional HTTP 400 logged by Chromium from our live unauthorized /v2/user-decrypt probe
+        unexpected_console_errors = [
+            e
+            for e in console_errors
+            if not (
+                len(relayer_400_seen) > 0
+                and e == "Failed to load resource: the server responded with a status of 400 ()"
+            )
+        ]
         assert len(csp_violations) == 0, f"CSP violations detected: {csp_violations}"
-        assert len(console_errors) == 0, f"Console errors detected: {console_errors}"
+        assert len(relayer_400_seen) >= 1, "Expected live Zama Relayer v2 HTTP 400 response during Break-In probe"
+        assert len(unexpected_console_errors) == 0, f"Console errors detected: {unexpected_console_errors}"
         assert len(intercepted_txs) == 1 and intercepted_txs[0]["data"].startswith("0x")
-        print("=== V6 E2E CSP + BROWSER ENCRYPTION + 8-PROBE ACL + LIVE KMS PASSED (0 CSP / 0 CONSOLE ERRORS) ===")
+        print("=== V6 E2E CSP + BROWSER ENCRYPTION + LIVE RELAYER BREAK-IN + 8-PROBE ACL + LIVE KMS PASSED ===")
         return 0
     finally:
         httpd.shutdown()

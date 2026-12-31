@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { ArchitectureProofBand } from "./components/ArchitectureProofBand";
 import { ConservationProof } from "./components/ConservationProof";
 import { CrackThisOrder } from "./components/CrackThisOrder";
 import { GuestTradeSandbox } from "./components/GuestTradeSandbox";
+import { LiveBreakInProbe } from "./components/LiveBreakInProbe";
 import { LiveProofExplorer } from "./components/LiveProofExplorer";
 import { OrderWatchingLab } from "./components/OrderWatchingLab";
 import { TopBar, type AppMode } from "./components/TopBar";
@@ -358,6 +360,8 @@ export function App() {
                 onJumpToCrackIt={() => handleSelectTab("crack")}
                 onJumpToProofs={() => handleSelectTab("proofs")}
               />
+              <LiveBreakInProbe compact={true} onJumpToProofs={() => handleSelectTab("proofs")} />
+              <ArchitectureProofBand />
               <CrackThisOrder compact={true} onOpenFullChallenge={() => handleSelectTab("crack")} />
               <TradingDesk
                 mode={mode}

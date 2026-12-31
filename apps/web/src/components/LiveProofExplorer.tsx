@@ -354,8 +354,8 @@ export function LiveProofExplorer(_props: LiveProofExplorerProps = {}) {
           </div>
           <div className="kpi-card">
             <div className="muted-label">Verified Chain-97 Contracts</div>
-            <div className="metric-lg">6/6 Sourcify</div>
-            <div className="muted-inline">Core 5/5 + CallbookComplianceAttester exact_match</div>
+            <div className="metric-lg">6/6 Dual-Verified</div>
+            <div className="muted-inline">Sourcify (4 exact_match + 2 match) &amp; BscScan Testnet (+ EIP-1167 proxy)</div>
           </div>
           <div className="kpi-card">
             <div className="muted-label">Transfer Shape Invariant</div>

@@ -6,7 +6,8 @@
 - Optional Chain-97 Guest Gas Faucet Worker: https://callbook-faucet.sidecoo.com/health
 - Agent Skill Instructions: https://callbook.sidecoo.com/skill.md
 - Demo Video: https://youtu.be/y6HipREjQpE
-- Source Code: https://github.com/sidecoo/callbook-exchange
+- Forensic Trace Report: https://github.com/sidecoo/callbook-exchange/blob/main/docs/FORENSIC-TRACE-REPORT.md
+- Source Code: https://github.com/sidecoo/callbook-exchange (6/6 contracts dual-verified on Sourcify & BscScan Testnet)
 - Network: BSC Testnet (chainId 97)
 - Status: Unaudited testnet software (BSC Testnet, chainId 97; not deployed on mainnet)
 - Privacy Boundary: Order size (q), limit price (L), non-boundary book levels, and receipts are FHE-encrypted; wallet addresses, buy/sell side, submission timestamps, ERC-20 wrap/unwrap amounts, and the 6-field post-clearing tuple (ok, k*, T, buyersRationed, A_p, A_lvl) are public by design (see THREAT-MODEL.md & visibility.json)

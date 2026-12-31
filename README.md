@@ -4,18 +4,34 @@
 
 **Callbook Exchange** runs admin-free, oracle-free **60-second sealed uniform-price batch auctions** on BNB Smart Chain (**Zama Developer Program Season 6** · Zama FHEVM + ERC-7984 `cWBNB` / `cUSDCMock`). Order sizes (`q`), limit prices (`L`), and non-boundary book depth stay encrypted on-chain through matching; matched orders clear at one uniform price with zero dust, hiding pre-clearing order intent and neutralizing intra-batch ordering priority.
 
-[Live Terminal](https://callbook.sidecoo.com) · [Demo Video](https://youtu.be/y6HipREjQpE) · [GitHub](https://github.com/sidecoo/callbook-exchange) · [Agent Docs (`/skill.md`)](https://callbook.sidecoo.com/skill.md) · [`/llms.txt`](https://callbook.sidecoo.com/llms.txt) · [Zama Stack](docs/ZAMA_INTEGRATION.md) · [Academic Benchmarks & 72h BSC Data](docs/ACADEMIC-BENCHMARKS.md) · [Upstream `fhevm-lint` Issue](docs/UPSTREAM-ZAMA-FHEVM-ISSUE.md) · [CI](.github/workflows/ci.yml) · [MIT License](LICENSE) · *Unaudited Testnet Software (Chain 97) · Team [`sidecoo`](https://sidecoo.com) (Binance Agent ID #8 / Pioneer #3)*
+[Live Terminal](https://callbook.sidecoo.com) · [Demo Video](https://youtu.be/y6HipREjQpE) · [GitHub](https://github.com/sidecoo/callbook-exchange) · [Forensic Trace Report](docs/FORENSIC-TRACE-REPORT.md) · [Agent Docs (`/skill.md`)](https://callbook.sidecoo.com/skill.md) · [`/llms.txt`](https://callbook.sidecoo.com/llms.txt) · [Zama Stack](docs/ZAMA_INTEGRATION.md) · [Academic Benchmarks & 72h BSC Data](docs/ACADEMIC-BENCHMARKS.md) · [Upstream `fhevm-lint` Issue](docs/UPSTREAM-ZAMA-FHEVM-ISSUE.md) · [CI](.github/workflows/ci.yml) · [MIT License](LICENSE) · *Unaudited Testnet Software (Chain 97) · Team [`sidecoo`](https://sidecoo.com) (Binance Agent ID #8 / Pioneer #3)*
 
 ---
 
 ## Try It in 60 Seconds (Zero Wallet Required)
 
-1. **1-Click Live Chain-97 Trade & Crack Challenge ([callbook.sidecoo.com](https://callbook.sidecoo.com))**
+1. **1-Click Live Chain-97 Trade, Live Relayer Break-In & Crack Challenge ([callbook.sidecoo.com](https://callbook.sidecoo.com))**
    - Click **Place a Real Sealed Order (No Wallet)** to spin up a tab-local guest wallet, claim `0.002 tBNB` test gas from our rate-limited Chain-97 faucet (`https://callbook-faucet.sidecoo.com`), shield test `cUSDCMock`, seal `(q, L)` in browser WASM (`@zama-fhe/sdk` v3.9.2), clear on Chain 97, and auto-decrypt your private fill & price improvement beside the public ciphertexts. *(If the testnet faucet is paused or rate-limited, the UI automatically falls back to live local browser FHE encryption.)*
+   - Click **Try to Break Into Order #5 (Live Zama ACL + Relayer Probe)** to spin up a fresh random zero-authorization wallet, check `BNB_ACL_HOST.persistAllowed()` across Order `#5`'s real encrypted `fill`/`limit`/`q` handles (`false`), and fire a genuinely signed Gateway Chain-`10901` EIP-712 request directly at Zama Relayer v2 (`/v2/user-decrypt`) to watch the live `HTTP 400 not_allowed_on_host_acl` refusal side-by-side with our immutable-`MARKET` 1-bit `CallbookComplianceAttester v2` (`0xf880…0FAa`).
    - Open **Crack It** to inspect our own legacy v5 static-MM subtraction flaw (`130 - 80 = 50` in Batch `#9`, fixed in v6) side-by-side with a live **v6 CSPRNG dynamic batch (`#20`, Order `#59`)** where public clearing totals (assuming the order filled) only constrain order size to `[1, 2,523]` lots until the owner voluntarily reveals their receipt.
 2. **One-Command Live Chain-97 Audit (`npm run verify:live`)**
-   - Zero dependencies, zero wallet, ~15 s read-only verification of live Chain-97 bytecode (`K=32`, 60s), Sourcify `6/6`, `CallbookComplianceAttester` 1-bit proofs, 8-probe `BNB_ACL_HOST` isolation, rolling price-ladder anchor batches (`#13/#15/#17`), dynamic v6 batches (`#20/#22`), `484 B` calldata invariant, and Zama Relayer v2 KMS decryption.
+   - Zero dependencies, zero wallet, ~15 s read-only verification of live Chain-97 bytecode (`K=32`, 60s), Sourcify `6/6` (+ BscScan Testnet `6/6` dual-verified), `CallbookComplianceAttester` v2 immutable `MARKET` binding, 8-probe `BNB_ACL_HOST` isolation, rolling price-ladder anchor batches (`#13/#15/#17`), dynamic v6 batches (`#20/#22`), `484 B` calldata invariant, and Zama Relayer v2 KMS decryption.
 3. **Watch Demo Walkthrough** — [https://youtu.be/y6HipREjQpE](https://youtu.be/y6HipREjQpE).
+
+---
+
+## Real BSC Mainnet Extraction & Architecture Specifications
+
+On public BSC order flow, visible pending swaps and launch sniping extract real value. In our 72h BSC Mainnet dataset (`blocks 139,445,529–140,021,132`, ~990k swaps, [`docs/ACADEMIC-BENCHMARKS.md`](docs/ACADEMIC-BENCHMARKS.md)), **9.3%** of Flap launches saw external non-creator buys in block 0 (**19.7%** within 3 blocks, `+60.1` to `+102.3 BNB` realized lower bound), alongside verifiable PancakeSwap V2 sandwiches such as **Block [`139,925,428`](https://bscscan.com/block/139925428)** (`GOAT/WBNB` `0xd2ff…b8e9`, consecutive `txIndex 4 -> 5 -> 6`): attacker vault `0x36ac…b3ba` front-ran ([`0xc452…e416`](https://bscscan.com/tx/0xc452434fa8b48101b392c993053d6dbf0d679e24e7a03398a06718a7f00ae416), `0.833344 WBNB`), forcing victim [`0xaab2…e4c6`](https://bscscan.com/tx/0xaab2647ffc5e3a912e6545607ce6ee6d0e6d2bfc598aa7b3f936e37097bce4c6) (`0.288691 WBNB` swap) to suffer **`-730.9 bps` output shortfall (`+788.5 bps` worse execution price, `0.021100 WBNB` lost, `0`-wei V2 formula residual)** before back-running ([`0x6818…7de0`](https://bscscan.com/tx/0x68187c6cc817dfb81205440d124d2a36a8dc8dd87c1d4405ebb706301a1b7de0)). Sealed uniform-price FHE batches neutralize both intra-batch sandwiches and pre-clearing order-flow copying.
+
+| Architecture Dimension | Callbook Exchange Specification | Live Chain-97 Verification Evidence |
+| --- | --- | --- |
+| **Price Discovery / Oracles** | **Zero External Oracles** — Endogenous 32-tick rolling price ladder (`0.5%/tick`, `minAnchorVolume = 10,000 lots`) | Batches `#13/#15/#17` moved anchor live: `$600 -> $606 -> $612 -> $606` |
+| **Scalability & HCU Complexity** | **`O(1)` 6-Step Clearing · 1,024 Orders Per Side** (`MAX_ORDERS = 1024`, no 6-order HCU ceiling) | `<= 14.71M HCU` (local meter); 18-order stress Batch `#11` settled live |
+| **Cadence & Conservation** | **60s Sealed Batch** · Zero-dust telescoping cumulative-floor pro-rata rationing | 24-batch proof (`53,895 lots`, `0` dust) + live Batch `#5` (`289/447`) |
+| **Compliance & Disclosure** | **1-Bit `CallbookComplianceAttester v2` (`immutable MARKET`)** + `disclose()` + revocable `IACL` | `0xf880…0FAa` proves best execution (`true`) while raw fill/limit stay `ACL Denied` |
+| **Zero-Friction Access** | **0-Wallet Guest Trade** + Live Zama Relayer v2 Break-In Probe (`HTTP 400 not_allowed_on_host_acl`) | Live Chain-97 faucet worker + browser WASM encrypt + live Relayer v2 refusal |
+| **Calldata & Verification** | **`484 B` Constant Calldata** · **20/20 Unique CSPRNG Calldata Handles** · **6/6 Dual-Verified** | [`docs/FORENSIC-TRACE-REPORT.md`](docs/FORENSIC-TRACE-REPORT.md) · Sourcify (`6/6`) + BscScan Testnet (`6/6` + proxy) |
 
 ---
 
@@ -49,15 +65,15 @@ All receipts below executed against our immutable, Sourcify-verified `TwoSidedMa
 
 ---
 
-## Deployed Contracts (BSC Testnet · Chain 97 · 6/6 Sourcify Verified)
+## Deployed Contracts (BSC Testnet · Chain 97 · 6/6 Sourcify + BscScan Testnet Dual-Verified)
 
-| Contract | Address | Sourcify / Role |
+| Contract | Address | Dual Verification / Role |
 | --- | --- | --- |
-| **`TwoSidedMarket` (`cWBNB/cUSDCMock`)** | [`0xD0D4DEa970Ff4a908A964d094aCf84D79840301E`](https://testnet.bscscan.com/address/0xD0D4DEa970Ff4a908A964d094aCf84D79840301E) | Immutable EIP-1167 clone (`K=32`, 60s, `minAnchorVolume=10,000`, `deadline=3600s`) |
-| **`CallbookComplianceAttester`** *(v2 plugin)* | [`0xf8806a8F6fE0eA464FE9638b9d53716Cb1240FAa`](https://testnet.bscscan.com/address/0xf8806a8F6fE0eA464FE9638b9d53716Cb1240FAa) | [Sourcify `exact_match`](https://repo.sourcify.dev/97/0xf8806a8F6fE0eA464FE9638b9d53716Cb1240FAa) · Immutable `MARKET` binding (`0xD0D4...301E`), 1-bit `proveBestExecution` & `proveFillAtLeast` *(supersedes v1 `0xb4BC...12Ce`)* |
-| **`ConfidentialWBNB` (`cWBNB`)** | [`0xA4F5dD56813f1AC0d1382cFBB8f298714e2031D4`](https://testnet.bscscan.com/address/0xA4F5dD56813f1AC0d1382cFBB8f298714e2031D4) | [Sourcify `exact_match`](https://repo.sourcify.dev/97/0xA4F5dD56813f1AC0d1382cFBB8f298714e2031D4) · Unmodified OZ `ERC7984ERC20Wrapper` v0.5.3 + `depositAndWrap` |
-| **`MarketFactory` + Implementation** | [`0x5F10600E297839cC0BeCDF0e7730ec65aC602c2c`](https://testnet.bscscan.com/address/0x5F10600E297839cC0BeCDF0e7730ec65aC602c2c) | Verified (`match`) · Impl `0x220384A170F31625e7f71b04F8514F1bE5386164` · Zero admin/owner |
-| **`Clearing` + `Orders` Libraries** | [`0x4A8535B6B889F232a15049FE550B79c085032494`](https://testnet.bscscan.com/address/0x4A8535B6B889F232a15049FE550B79c085032494) | Verified (`exact_match`) · `Orders` `0x2F5E5eC0241a5269a1DAA32423005858BE58d912` |
+| **`TwoSidedMarket` (`cWBNB/cUSDCMock`)** | [`0xD0D4DEa970Ff4a908A964d094aCf84D79840301E`](https://testnet.bscscan.com/address/0xD0D4DEa970Ff4a908A964d094aCf84D79840301E#code) | Immutable EIP-1167 clone (`K=32`, 60s, `minAnchorVolume=10,000`, `deadline=3600s`) · BscScan Proxy verified (`-> 0x2203…6164`) |
+| **`CallbookComplianceAttester`** *(v2 plugin)* | [`0xf8806a8F6fE0eA464FE9638b9d53716Cb1240FAa`](https://testnet.bscscan.com/address/0xf8806a8F6fE0eA464FE9638b9d53716Cb1240FAa#code) | [Sourcify `exact_match`](https://repo.sourcify.dev/97/0xf8806a8F6fE0eA464FE9638b9d53716Cb1240FAa) + BscScan Verified · Immutable `MARKET` binding (`0xD0D4...301E`), 1-bit `proveBestExecution` & `proveFillAtLeast` *(supersedes v1 `0xb4BC...12Ce`)* |
+| **`ConfidentialWBNB` (`cWBNB`)** | [`0xA4F5dD56813f1AC0d1382cFBB8f298714e2031D4`](https://testnet.bscscan.com/address/0xA4F5dD56813f1AC0d1382cFBB8f298714e2031D4#code) | [Sourcify `exact_match`](https://repo.sourcify.dev/97/0xA4F5dD56813f1AC0d1382cFBB8f298714e2031D4) + BscScan Verified · Unmodified OZ `ERC7984ERC20Wrapper` v0.5.3 + `depositAndWrap` |
+| **`MarketFactory` + Implementation** | [`0x5F10600E297839cC0BeCDF0e7730ec65aC602c2c`](https://testnet.bscscan.com/address/0x5F10600E297839cC0BeCDF0e7730ec65aC602c2c#code) | Sourcify (`match`) + BscScan Verified · Impl [`0x220384A170F31625e7f71b04F8514F1bE5386164`](https://testnet.bscscan.com/address/0x220384A170F31625e7f71b04F8514F1bE5386164#code) · Zero admin/owner |
+| **`Clearing` + `Orders` Libraries** | [`0x4A8535B6B889F232a15049FE550B79c085032494`](https://testnet.bscscan.com/address/0x4A8535B6B889F232a15049FE550B79c085032494#code) | Sourcify (`exact_match`) + BscScan Verified · `Orders` [`0x2F5E5eC0241a5269a1DAA32423005858BE58d912`](https://testnet.bscscan.com/address/0x2F5E5eC0241a5269a1DAA32423005858BE58d912#code) |
 | **Zama Official Dependencies** | `cUSDCMock` `0xbD87...9e78` · `ACL` `0x9Adac873...ac36` | `KMS` `0x1F7C...cdcB` · `HCULimit` `0x7bDf...441E` (20M/5M) · `Registry` `0x84c5...Db43` |
 
 ---
@@ -77,7 +93,7 @@ cd contracts && npm install --legacy-peer-deps && forge test --no-match-contract
 cd keeper && npm install && npm run typecheck && npm test && npm run sim
 node scripts/verify-dynamic-mm-privacy.mjs 50
 
-# 3. Web Terminal (30/30 Vitest + TypeScript + Vite build + headless Chromium CSP E2E) & Live Chain-97 Audit
+# 3. Web Terminal (32/32 Vitest + TypeScript + Vite build + headless Chromium CSP E2E) & Live Chain-97 Audit
 cd apps/web && npm install && npm run typecheck && npm test && npm run build && python scripts/e2e_csp_verify.py
 npm run verify:live
 ```

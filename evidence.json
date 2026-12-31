@@ -90,8 +90,8 @@
   {
     "kind": "test",
     "ref": "apps/web/src/test/callbook.test.tsx",
-    "what": "30/30 web terminal tests + typecheck + Vite build + headless Chromium CSP E2E passed: Trade-first hero, 1-Click Guest Chain-97 Trade sandbox, Crack This Order v5 vs v6 interactive challenge, 8-Probe BNB_ACL_HOST isolation matrix, 1-bit CallbookComplianceAttester proof, rolling ladder discovery, Forensic Diff (0-byte calldata delta), fail-closed chainId=97 guard (RT-04), and 10x9 THREAT-MODEL.md §1 <-> visibility.json parity",
-    "at": "2026-12-30T08:20:00Z"
+    "what": "32/32 web terminal tests + typecheck + Vite build + headless Chromium CSP E2E passed: Trade-first hero, 1-Click Guest Chain-97 Trade sandbox, Live Zama ACL + Relayer v2 Break-In probe on Order #5 (HTTP 400 not_allowed_on_host_acl vs 1-bit Attester v2), Real BSC Mainnet PancakeSwap V2 sandwich trace + Architecture Spec Sheet, Crack This Order v5 vs v6 interactive challenge, 8-Probe BNB_ACL_HOST isolation matrix, rolling ladder discovery, Forensic Diff (0-byte calldata delta), fail-closed chainId=97 guard (RT-04), and 10x9 THREAT-MODEL.md §1 <-> visibility.json parity",
+    "at": "2026-12-31T02:55:00Z"
   },
   {
     "kind": "deploy",
@@ -210,5 +210,12 @@
     "ref": "0x3d6b467eff7d77e7ffdcc882d3cec4de8eceac827b6709d3203ce8e2f211415d",
     "what": "v6 CSPRNG Dynamic Demo-MM Live Proof (2 consecutive separate-test-wallet batches, 0/50 exact extractions in offline Monte Carlo sim, 0 reused raw calldata input handles across 20 decoded Chain-97 counterparty inputs): Batch #20 Order #59 (175 lots @ $618 -> cleared $603, +$15/BNB = +2.43%, T=2,623, public interval [1, 2,523] width 2,522 lots assuming filled) & Batch #22 Order #65 (230 lots @ $615 -> cleared $609, +$6/BNB = +0.98%, T=1,387, public interval [1, 1,337] width 1,336 lots assuming filled, settle 0xc2ee...627a); recorded in docs/live-v6-dynamic-mm-proof-chain97.json",
     "at": "2026-12-30T08:16:57Z"
+  },
+  {
+    "kind": "audit",
+    "chain": "bsc-testnet",
+    "ref": "docs/FORENSIC-TRACE-REPORT.md",
+    "what": "Transaction-level forensic trace across Batch #11 (18 orders), Batch #20 (6 orders), Batch #22 (6 orders), and CallbookComplianceAttester v2 (0xf880...0FAa): 30/30 order submissions verified at identical 484-byte calldata & single Submitted topic (0x3622...555c), <=28 gas (0.0005%) warm gas variance across order sizes/ticks, 20/20 unique CSPRNG raw calldata input handles, live Zama Relayer v2 HTTP 400 not_allowed_on_host_acl rejection on Order #5 (fill/limit/q) for random zero-auth wallet, 6/6 dual verification (Sourcify + BscScan Testnet + EIP-1167 proxy), and verified BSC Mainnet PancakeSwap V2 GOAT/WBNB sandwich trace (Block 139,925,428, txIndex 4->5->6, -730.9 bps shortfall, 0-wei formula residual)",
+    "at": "2026-12-31T02:50:00Z"
   }
 ]

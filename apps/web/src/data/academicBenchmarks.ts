@@ -168,3 +168,105 @@ export const SIDECOO_AGENT_IDENTITY = {
   description:
     "Built by sidecoo (Binance Wallet Official Agent ID #8 · Pioneer #3). Supports optional client-local .ai Agent ID tagging alongside zero-backend disclose() and revocable IACL compliance audits.",
 } as const;
+
+export interface RealMainnetSandwichCase {
+  chainId: number;
+  chainLabel: string;
+  dex: string;
+  factoryAddress: string;
+  pairLabel: string;
+  pairAddress: string;
+  blockNumber: number;
+  blockTimestampUtc: string;
+  frontrunTx: string;
+  frontrunTxIndex: number;
+  frontrunWbnbIn: string;
+  victimTx: string;
+  victimTxIndex: number;
+  victimAddress: string;
+  victimWbnbIn: string;
+  victimActualTokensOut: string;
+  victimFairTokensOut: string;
+  backrunTx: string;
+  backrunTxIndex: number;
+  backrunWbnbOut: string;
+  attackerVault: string;
+  outputShortfallBps: number;
+  executionPricePenaltyBps: number;
+  victimLossWbnb: string;
+  formulaResidualWei: number;
+  empiricalWindowNote: string;
+}
+
+/**
+ * Real BSC Mainnet (Chain 56) PancakeSwap V2 sandwich verified directly via read-only RPC
+ * from Swap + Sync receipt logs with 0-wei constant-product (0.25% fee) formula residual.
+ */
+export const BSC_MAINNET_SANDWICH_CASE: RealMainnetSandwichCase = {
+  chainId: 56,
+  chainLabel: "BSC Mainnet (Chain 56)",
+  dex: "PancakeSwap V2",
+  factoryAddress: "0xcA143Ce32Fe78f1f7019d7d551a6402fC5350c73",
+  pairLabel: "GOAT / WBNB",
+  pairAddress: "0xd2fffd0d71a14f4294a7aefcf9fd5649628bb8e9",
+  blockNumber: 139_925_428,
+  blockTimestampUtc: "2026-12-17T18:59:55Z",
+  frontrunTx: "0xc452434fa8b48101b392c993053d6dbf0d679e24e7a03398a06718a7f00ae416",
+  frontrunTxIndex: 4,
+  frontrunWbnbIn: "0.833344 WBNB",
+  victimTx: "0xaab2647ffc5e3a912e6545607ce6ee6d0e6d2bfc598aa7b3f936e37097bce4c6",
+  victimTxIndex: 5,
+  victimAddress: "0xae76ea6db687b8c38e1d397b282d4d4f9786b93a",
+  victimWbnbIn: "0.288691 WBNB",
+  victimActualTokensOut: "2,075,425.67 GOAT",
+  victimFairTokensOut: "2,239,076.18 GOAT",
+  backrunTx: "0x68187c6cc817dfb81205440d124d2a36a8dc8dd87c1d4405ebb706301a1b7de0",
+  backrunTxIndex: 6,
+  backrunWbnbOut: "0.834256 WBNB",
+  attackerVault: "0x36accdfa8fd659640e7067c90715f055686ab3ba",
+  outputShortfallBps: 730.9,
+  executionPricePenaltyBps: 788.5,
+  victimLossWbnb: "0.021100 WBNB",
+  formulaResidualWei: 0,
+  empiricalWindowNote:
+    "Measured within our 72h BSC Mainnet dataset (blocks 139,445,529-140,021,132, ~990k swaps). While classic DEX sandwiches remain a small share of BSC volume (8 strict / 28 total valid in 24h), pre-clearing order-flow sniping hit 9.3% of Flap launches in block 0 and 19.7% within 3 blocks (+60.1 to +102.3 BNB lower bound). Sealed uniform-price batches neutralize both.",
+};
+
+export interface ArchitectureSpecRow {
+  dimension: string;
+  callbookSpec: string;
+  verificationEvidence: string;
+}
+
+export const CALLBOOK_ARCHITECTURE_SPECS: readonly ArchitectureSpecRow[] = [
+  {
+    dimension: "Price Discovery & Oracles",
+    callbookSpec: "Zero External Oracles — Endogenous 32-tick rolling price ladder (0.5%/tick, minAnchorVolume = 10,000 lots)",
+    verificationEvidence: "Chain-97 Batches #13/#15/#17 moved anchor live: $600 -> $606 -> $612 -> $606",
+  },
+  {
+    dimension: "Scalability & HCU Complexity",
+    callbookSpec: "O(1) 6-step FHE clearing · 1,024 orders/side cap (no 6-order HCU ceiling)",
+    verificationEvidence: "<= 14.71M HCU / <= 3.68M depth (local FHEVM meter); live 18-order stress Batch #11",
+  },
+  {
+    dimension: "Batch Cadence & Conservation",
+    callbookSpec: "60s sealed uniform-price batch · 0-dust telescoping cumulative-floor rationing",
+    verificationEvidence: "24-batch conservation proof (53,895 lots, 0 dust) + live Batch #5 (289/447)",
+  },
+  {
+    dimension: "Selective Disclosure & Compliance",
+    callbookSpec: "1-Bit CallbookComplianceAttester v2 (immutable MARKET binding) + permanent disclose() + revocable IACL",
+    verificationEvidence: "0xf880...0FAa proves best execution in 1-bit ebool while raw fill/limit stay ACL Denied",
+  },
+  {
+    dimension: "Zero-Friction Evaluation",
+    callbookSpec: "0-Wallet 1-Click Live Chain-97 Guest Trade + Live Zama Relayer v2 Break-In Probe",
+    verificationEvidence: "Live faucet worker + browser WASM encrypt + real HTTP 400 not_allowed_on_host_acl check",
+  },
+  {
+    dimension: "Calldata Privacy & Verification",
+    callbookSpec: "484 B constant calldata · 20/20 unique CSPRNG input handles · 6/6 dual-verified contracts",
+    verificationEvidence: "Batches #11/#20/#22 forensic trace + Sourcify (6/6) & BscScan Testnet (6/6 + proxy)",
+  },
+] as const;

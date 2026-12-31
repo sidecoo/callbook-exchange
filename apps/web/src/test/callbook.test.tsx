@@ -5,8 +5,10 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { encodeAbiParameters } from "viem";
 import { App } from "../App";
+import { ArchitectureProofBand } from "../components/ArchitectureProofBand";
 import { CrackThisOrder } from "../components/CrackThisOrder";
 import { GuestTradeSandbox } from "../components/GuestTradeSandbox";
+import { LiveBreakInProbe } from "../components/LiveBreakInProbe";
 import { LiveProofExplorer } from "../components/LiveProofExplorer";
 import {
   ACL_HOST_ABI,
@@ -21,6 +23,8 @@ import {
   ACADEMIC_CITATIONS,
   ARCHITECTURE_BENCHMARK_MATRIX,
   BNB_FIVE_EXPOSURE_SURFACES,
+  BSC_MAINNET_SANDWICH_CASE,
+  CALLBOOK_ARCHITECTURE_SPECS,
   SIDECOO_AGENT_IDENTITY,
 } from "../data/academicBenchmarks";
 import { RECORDED_24_BATCHES, verifyConservation } from "../data/batches24";
@@ -50,6 +54,7 @@ import {
   formatRawUsdc,
 } from "../lib/ladder";
 import { LAB_PRESETS, runCallbookClearing, simulateThreeVenues, type LabOrder } from "../lib/orderWatchingLab";
+import * as walletLib from "../lib/wallet";
 import {
   buildDelegateDecryptionTx,
   buildFundingHelperTxs,
@@ -851,5 +856,91 @@ describe("v5/v6 Honest Attribution, Crack This Order Challenge, 8-Probe ACL & SE
 
     fireEvent.click(buyBtn);
     expect(limitSelect.value).toBe("18");
+  });
+
+  it("executes Live Relayer Break-In Probe on Order #5 and contrasts HTTP 400 not_allowed_on_host_acl against 1-bit Attester v2", async () => {
+    vi.spyOn(walletLib, "runLiveRelayerBreakInProbe").mockResolvedValue({
+      orderId: 5,
+      attackerAddress: "0x919FbAFF4c16FA570de0029b0d9BAad313A0fb20",
+      marketAddress: CHAIN_97_ADDRESSES.TwoSidedMarket as `0x${string}`,
+      aclHostAddress: CHAIN_97_ADDRESSES.BNB_ACL_HOST as `0x${string}`,
+      aclElapsedMs: 214,
+      aclChecks: [
+        {
+          field: "fill",
+          label: "Encrypted Fill (euint64)",
+          handle: LIVE_CHAIN_97_PROOFS.disclosure!.handles.fill,
+          persistAllowed: false,
+        },
+        {
+          field: "limit",
+          label: "Encrypted Limit (euint8)",
+          handle: LIVE_CHAIN_97_PROOFS.disclosure!.handles.limit,
+          persistAllowed: false,
+        },
+        {
+          field: "q",
+          label: "Encrypted Size q (euint64)",
+          handle: LIVE_CHAIN_97_PROOFS.disclosure!.handles.q,
+          persistAllowed: false,
+        },
+      ],
+      relayer: {
+        endpoint: "https://relayer.testnet.zama.org/v2/user-decrypt",
+        httpStatus: 400,
+        jobId: "e6d3c252-10e4-4f49-96c4-73738219af60",
+        requestId: "b44f33df-6a13-4946-80a2-f3cd218735a2",
+        errorLabel: "not_allowed_on_host_acl",
+        rawMessage:
+          "Not allowed on host ACL: ACL check failed for 3 handle(s): check=isAllowed(user 0x919FbAFF4c16FA570de0029b0d9BAad313A0fb20)",
+        elapsedMs: 1429,
+      },
+      attesterContrast: {
+        attesterAddress: CHAIN_97_ADDRESSES.CallbookComplianceAttester as `0x${string}`,
+        boundMarket: CHAIN_97_ADDRESSES.TwoSidedMarket as `0x${string}`,
+        marketMatchesCanonical: true,
+        verifierAddress: LIVE_CHAIN_97_PROOFS.complianceAttester.verifier,
+        bestExecHandle: LIVE_CHAIN_97_PROOFS.complianceAttester.bestExecution.passedHandle,
+        verifierAllowedOn1Bit: true,
+        verifierAllowedOnRawFill: false,
+        verifierAllowedOnRawLimit: false,
+        attackerAllowedOn1Bit: false,
+      },
+      totalElapsedMs: 1643,
+    });
+
+    render(<LiveBreakInProbe />);
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /Try to Break Into Order #5 \(Live Zama ACL \+ Relayer Probe\)/i })
+    );
+
+    expect(await screen.findByText(/not_allowed_on_host_acl/i)).toBeInTheDocument();
+    expect(screen.getByText(/HTTP 400/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/false \(DENIED\)/i)).toHaveLength(3);
+    expect(screen.getByText(/IMMUTABLE MATCH/i)).toBeInTheDocument();
+    expect(screen.getByText(/true \(ALLOWED\)/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/false \(ACL DENIED\)/i)).toHaveLength(3);
+  });
+
+  it("renders real BSC Mainnet PancakeSwap V2 sandwich trace (Block 139,925,428) and Callbook Architecture Spec Sheet", () => {
+    expect(BSC_MAINNET_SANDWICH_CASE.blockNumber).toBe(139_925_428);
+    expect(BSC_MAINNET_SANDWICH_CASE.formulaResidualWei).toBe(0);
+    expect(CALLBOOK_ARCHITECTURE_SPECS).toHaveLength(6);
+
+    render(<ArchitectureProofBand />);
+
+    expect(screen.getByText(/PancakeSwap V2 \(GOAT \/ WBNB\)/i)).toBeInTheDocument();
+    expect(screen.getByText(/-730\.9 bps/i)).toBeInTheDocument();
+    expect(screen.getByText(/\+788\.5 bps/i)).toBeInTheDocument();
+    expect(screen.getByText(/Zero External Oracles/i)).toBeInTheDocument();
+    expect(screen.getByText(/1,024 orders\/side cap/i)).toBeInTheDocument();
+    expect(screen.getByText(/20\/20 unique CSPRNG input handles/i)).toBeInTheDocument();
+
+    const forensicDoc = fs.readFileSync(path.join(REPO_ROOT, "docs/FORENSIC-TRACE-REPORT.md"), "utf8");
+    expect(forensicDoc).toContain("139,925,428");
+    expect(forensicDoc).toContain("not_allowed_on_host_acl");
+    expect(forensicDoc).toContain("10901");
+    expect(forensicDoc).toContain("0xf8806a8F6fE0eA464FE9638b9d53716Cb1240FAa");
   });
 });
