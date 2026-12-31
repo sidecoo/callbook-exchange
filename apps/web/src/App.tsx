@@ -23,7 +23,7 @@ import {
 import { isAddress } from "viem";
 
 const GITHUB_REPO_URL = "https://github.com/sidecoo/callbook-exchange";
-const DEMO_VIDEO_URL = "https://youtu.be/Q_8uTqbdWhU";
+const DEMO_VIDEO_URL = "https://youtu.be/y6HipREjQpE";
 
 type TabId = "trade" | "crack" | "proofs" | "how";
 

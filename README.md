@@ -4,7 +4,7 @@
 
 **Callbook Exchange** runs admin-free, oracle-free **60-second sealed uniform-price batch auctions** on BNB Smart Chain (**Zama Developer Program Season 6** · Zama FHEVM + ERC-7984 `cWBNB` / `cUSDCMock`). Order sizes (`q`), limit prices (`L`), and non-boundary book depth stay encrypted on-chain through matching; matched orders clear at one uniform price with zero dust, hiding pre-clearing order intent and neutralizing intra-batch ordering priority.
 
-[Live Terminal](https://callbook.sidecoo.com) · [Demo Video](https://youtu.be/Q_8uTqbdWhU) · [GitHub](https://github.com/sidecoo/callbook-exchange) · [Agent Docs (`/skill.md`)](https://callbook.sidecoo.com/skill.md) · [`/llms.txt`](https://callbook.sidecoo.com/llms.txt) · [Zama Stack](docs/ZAMA_INTEGRATION.md) · [Academic Benchmarks & 72h BSC Data](docs/ACADEMIC-BENCHMARKS.md) · [Upstream `fhevm-lint` Issue](docs/UPSTREAM-ZAMA-FHEVM-ISSUE.md) · [CI](.github/workflows/ci.yml) · [MIT License](LICENSE) · *Unaudited Testnet Software (Chain 97) · Team [`sidecoo`](https://sidecoo.com) (Binance Agent ID #8 / Pioneer #3)*
+[Live Terminal](https://callbook.sidecoo.com) · [Demo Video](https://youtu.be/y6HipREjQpE) · [GitHub](https://github.com/sidecoo/callbook-exchange) · [Agent Docs (`/skill.md`)](https://callbook.sidecoo.com/skill.md) · [`/llms.txt`](https://callbook.sidecoo.com/llms.txt) · [Zama Stack](docs/ZAMA_INTEGRATION.md) · [Academic Benchmarks & 72h BSC Data](docs/ACADEMIC-BENCHMARKS.md) · [Upstream `fhevm-lint` Issue](docs/UPSTREAM-ZAMA-FHEVM-ISSUE.md) · [CI](.github/workflows/ci.yml) · [MIT License](LICENSE) · *Unaudited Testnet Software (Chain 97) · Team [`sidecoo`](https://sidecoo.com) (Binance Agent ID #8 / Pioneer #3)*
 
 ---
 
@@ -15,7 +15,7 @@
    - Open **Crack It** to inspect our own legacy v5 static-MM subtraction flaw (`130 - 80 = 50` in Batch `#9`, fixed in v6) side-by-side with a live **v6 CSPRNG dynamic batch (`#20`, Order `#59`)** where public clearing totals (assuming the order filled) only constrain order size to `[1, 2,523]` lots until the owner voluntarily reveals their receipt.
 2. **One-Command Live Chain-97 Audit (`npm run verify:live`)**
    - Zero dependencies, zero wallet, ~15 s read-only verification of live Chain-97 bytecode (`K=32`, 60s), Sourcify `6/6`, `CallbookComplianceAttester` 1-bit proofs, 8-probe `BNB_ACL_HOST` isolation, rolling price-ladder anchor batches (`#13/#15/#17`), dynamic v6 batches (`#20/#22`), `484 B` calldata invariant, and Zama Relayer v2 KMS decryption.
-3. **Watch Demo Walkthrough** — [https://youtu.be/Q_8uTqbdWhU](https://youtu.be/Q_8uTqbdWhU).
+3. **Watch Demo Walkthrough** — [https://youtu.be/y6HipREjQpE](https://youtu.be/y6HipREjQpE).
 
 ---
 

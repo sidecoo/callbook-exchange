@@ -5,7 +5,7 @@
 - Web Terminal (static CF Pages frontend + optional Chain-97 guest gas faucet worker): https://callbook.sidecoo.com
 - Optional Chain-97 Guest Gas Faucet Worker: https://callbook-faucet.sidecoo.com/health
 - Agent Skill Instructions: https://callbook.sidecoo.com/skill.md
-- Demo Video: https://youtu.be/Q_8uTqbdWhU
+- Demo Video: https://youtu.be/y6HipREjQpE
 - Source Code: https://github.com/sidecoo/callbook-exchange
 - Network: BSC Testnet (chainId 97)
 - Status: Unaudited testnet software (BSC Testnet, chainId 97; not deployed on mainnet)
