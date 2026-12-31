@@ -58,7 +58,7 @@ export interface NetworkAddressRow {
 
 export const NETWORK_ADDRESSES: readonly NetworkAddressRow[] = [
   { network: "BSC Testnet (97)", asset: "Callbook TwoSidedMarket (cWBNB/cUSDCMock)", address: "0xD0D4DEa970Ff4a908A964d094aCf84D79840301E", status: "Live on Chain 97 (EIP-1167 clone · block 149,224,316)" },
-  { network: "BSC Testnet (97)", asset: "Callbook ComplianceAttester (1-Bit Plugin)", address: "0xb4BC7d80c0E34eAF90e5FbD5743A02F3840412Ce", status: "Live on Chain 97 (Sourcify exact_match · zero core redeploy)" },
+  { network: "BSC Testnet (97)", asset: "Callbook ComplianceAttester (1-Bit Plugin v2)", address: "0xf8806a8F6fE0eA464FE9638b9d53716Cb1240FAa", status: "Live on Chain 97 (bound to immutable MARKET · Sourcify exact_match · supersedes v1 0xb4BC...12Ce)" },
   { network: "BSC Testnet (97)", asset: "Callbook ConfidentialWBNB (cWBNB)", address: "0xA4F5dD56813f1AC0d1382cFBB8f298714e2031D4", status: "Live on Chain 97 (Sourcify exact_match)" },
   { network: "BSC Testnet (97)", asset: "Callbook MarketFactory", address: "0x5F10600E297839cC0BeCDF0e7730ec65aC602c2c", status: "Live on Chain 97 (Sourcify match)" },
   { network: "BSC Testnet (97)", asset: "Callbook TwoSidedMarket (Impl)", address: "0x220384A170F31625e7f71b04F8514F1bE5386164", status: "Live on Chain 97 (Sourcify match)" },

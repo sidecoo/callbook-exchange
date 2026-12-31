@@ -18,8 +18,8 @@ interface ICallbookMarketRead {
 }
 
 /// @title CallbookComplianceAttester
-/// @notice Zero-redeploy, admin-free plugin contract for Callbook Exchange that issues 1-bit
-///         confidential compliance & best-execution attestations over settled TwoSidedMarket orders.
+/// @notice Zero-redeploy, admin-free plugin contract bound to a single immutable TwoSidedMarket
+///         that issues 1-bit confidential compliance & best-execution attestations over settled orders.
 ///         Traders grant this contract read access to a single order via TwoSidedMarket.disclose(orderId, attester),
 ///         then mint a 1-bit ebool attestation authorized exclusively to a designated verifier.
 ///         The verifier can decrypt the 1-bit ebool result without ever gaining ACL access to the
@@ -27,6 +27,8 @@ interface ICallbookMarketRead {
 contract CallbookComplianceAttester is ZamaMultiChainConfig, ReentrancyGuardTransient {
     uint8 public constant KIND_BEST_EXECUTION = 1;
     uint8 public constant KIND_FILL_AT_LEAST = 2;
+
+    address public immutable MARKET;
 
     struct Attestation {
         address market;
@@ -74,6 +76,11 @@ contract CallbookComplianceAttester is ZamaMultiChainConfig, ReentrancyGuardTran
         uint64 threshold,
         uint64 clearingPrice
     );
+
+    constructor(address market_) {
+        if (market_ == address(0) || market_.code.length == 0) revert InvalidMarket();
+        MARKET = market_;
+    }
 
     /// @notice Proves in FHE that a settled, claimed order received a non-zero fill at a clearing
     ///         price strictly better than the trader's encrypted limit price (buy: limit > k*; sell: limit < k*),
@@ -135,10 +142,10 @@ contract CallbookComplianceAttester is ZamaMultiChainConfig, ReentrancyGuardTran
         view
         returns (Receipt memory r, Result memory res, uint64 clearingPrice)
     {
-        if (market == address(0) || market.code.length == 0) revert InvalidMarket();
+        if (market != MARKET) revert InvalidMarket();
         if (verifier == address(0) || verifier == msg.sender) revert InvalidVerifier();
 
-        ICallbookMarketRead m = ICallbookMarketRead(market);
+        ICallbookMarketRead m = ICallbookMarketRead(MARKET);
         r = m.receipt(orderId);
         if (r.owner != msg.sender) revert NotOrderOwner();
         if (!r.claimed) revert OrderNotClaimed();

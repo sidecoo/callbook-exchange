@@ -1143,8 +1143,8 @@ export async function attemptUnauthorizedDecryptProbe(
     probeAddress,
     handle,
     persistAllowed: false,
-    errorCode: "NotEntitledError",
-    message: `ACL_DENIED: BNB_ACL_HOST.persistAllowed(${handle.slice(0, 14)}..., ${probeAddress.slice(0, 10)}...) returned false — Zama KMS refuses re-encryption.`,
+    errorCode: "ACL_DENIED",
+    message: `BNB_ACL_HOST.persistAllowed(${handle.slice(0, 14)}..., ${probeAddress.slice(0, 10)}...) returned false — client SDK pre-check blocks unauthorized decryption before KMS re-encryption.`,
     elapsedMs,
   };
 }

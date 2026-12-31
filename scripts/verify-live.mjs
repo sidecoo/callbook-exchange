@@ -37,7 +37,7 @@ const ADDR = {
   TwoSidedMarketImpl: "0x220384A170F31625e7f71b04F8514F1bE5386164",
   ClearingLibrary: "0x4A8535B6B889F232a15049FE550B79c085032494",
   OrdersLibrary: "0x2F5E5eC0241a5269a1DAA32423005858BE58d912",
-  CallbookComplianceAttester: "0xb4BC7d80c0E34eAF90e5FbD5743A02F3840412Ce",
+  CallbookComplianceAttester: "0xf8806a8F6fE0eA464FE9638b9d53716Cb1240FAa",
   cUSDCMock: "0xbD875FBC6048461f703691793049Da082CeF9e78",
   BNB_ACL_HOST: "0x9Adac873Ae2f737AF011f0778305Cff0B220ac36",
   BNB_KMS_VERIFIER: "0x1F7CAD0c05fDED5F988683AdfDB4F242b310cdcB",
@@ -45,12 +45,12 @@ const ADDR = {
   KeeperWallet: "0xDb3908dc34a6922300076C40511F9321aB883D57",
   Order5Owner: "0x534DCb2C226949B4E97b2e89de4cF26CB30581a1",
   Order5Auditor: "0x9bF4dFD9e838490901dC9c74ACD3e66b8955Ef29",
-  Order5Verifier: "0x8B1C86dcf0a40fa2C5e968EbdA04c0279A6a86B5",
+  Order5Verifier: "0x5Ac19BEb5Ec23Aa3D02c1cdd940146827245aFA6",
   Order5Stranger: "0x10C25228C0c1985D7cCAfd316AAacc709265D9FA",
 };
 
 const ORDER5_FILL_HANDLE = "0x08d993163bb6d516b97db6d4ae966361be3d10da76ff00000000000000610500";
-const ORDER5_BEST_EXEC_HANDLE = "0x6d765f07876d635c4e5d7c4265a66f53b405fba451ff00000000000000610000";
+const ORDER5_BEST_EXEC_HANDLE = "0x076cc18efe0081af6271dad0fa2021640b181e6391ff00000000000000610000";
 const BATCH3_HANDLES = [
   "0xcdf26436a1d33a17509e8e5a848904907c7970ae63ff00000000000000610000",
   "0xe6906b006bd4698b96af22e6082420df2efd01f0c4ff00000000000000610200",
@@ -77,7 +77,23 @@ const SEL = {
   getDelegationExp: "0x3f462dbe", // getUserDecryptionDelegationExpirationDate(address,address,address)
   isConfidentialTokenValid: "0xda7c231d", // isConfidentialTokenValid(address)
   getCurrentKmsContextId: "0x976f3eb9", // getCurrentKmsContextId()
+  MARKET: "0xf46f16c2", // MARKET()
 };
+
+const BATCH20_COUNTERPARTY_TXS = [
+  "0xb4a96d2b724e6c084d77c6b4e73f24e74a32583f637063c66f5be7c2245668af",
+  "0x4b8722c5b6dc887300fe581adb5ae5e7dffbffa5dacd814070c98d00c2cbfb84",
+  "0x05831a9f77e9ecaf1963d56a35f8b58b6ec085abf9931f7244634fb1d667370d",
+  "0x373aa02e4554c6008d5ca4249aa006acc488f4332c581b8623ac76a1be48f278",
+  "0x36408ddb46eb97b4a560021f4d4a25f9aec5ef44239804e196cdbc25ada31dd7",
+];
+const BATCH22_COUNTERPARTY_TXS = [
+  "0x93500a7b453d16de21196f1f8ca95f92fd674a4f7cbe22c6e9ade5c546d5004a",
+  "0x4670c989bcad7788c17b4de7706193515019df19c22f178a8c3aee4b41ec5c4a",
+  "0xbefb605538bcab529c93a62020a0bbcde1b169f9883e335c39cd4fb11eb6e48b",
+  "0x4bdbc96a166b28879fba38cda379b42c7f730c71a46834628e8a0be4e944fdcd",
+  "0x263db33fc9ea9b778614a0b12bbd2540e13c67966bc86fffdfb30fa63377199f",
+];
 
 function padUint(val) {
   return BigInt(val).toString(16).padStart(64, "0");
@@ -178,6 +194,15 @@ async function main() {
     });
   }
 
+  await check("CallbookComplianceAttester v2 immutable MARKET binding", async () => {
+    const marketHex = await ethCall(ADDR.CallbookComplianceAttester, SEL.MARKET);
+    const bound = readAddressWord(marketHex, 0);
+    if (bound !== ADDR.TwoSidedMarket.toLowerCase()) {
+      throw new Error(`Expected MARKET=${ADDR.TwoSidedMarket}, got ${bound}`);
+    }
+    return `MARKET() == ${ADDR.TwoSidedMarket} (rejects spoofed markets)`;
+  });
+
   // 2. Immutable On-Chain Parameters
   await check("TwoSidedMarket immutable parameters (K=32, 60s, 3600s, cWBNB/cUSDCMock)", async () => {
     const [kHex, winHex, deadHex, quoteHex, baseHex, curHex, nOrdersHex] = await Promise.all([
@@ -216,8 +241,8 @@ async function main() {
     { id: 13, state: 5, ok: true, k: 18, volume: 10200, handlesCount: 6, label: "Rolling Anchor #1 ($600 -> $606, T=10,200)" },
     { id: 15, state: 5, ok: true, k: 18, volume: 10500, handlesCount: 6, label: "Rolling Anchor #2 ($606 -> $612, T=10,500)" },
     { id: 17, state: 5, ok: true, k: 14, volume: 10200, handlesCount: 6, label: "Rolling Anchor #3 ($612 -> $606, T=10,200)" },
-    { id: 20, state: 5, ok: true, k: 15, volume: 2623, handlesCount: 6, label: "v6 CSPRNG Dynamic Batch A (Order #59, +$15/BNB)" },
-    { id: 22, state: 5, ok: true, k: 17, volume: 1387, handlesCount: 6, label: "v6 CSPRNG Dynamic Batch B (Order #65, 0 handle reuse)" },
+    { id: 20, state: 5, ok: true, k: 15, volume: 2623, handlesCount: 6, label: "v6 CSPRNG Dynamic Batch A (Order #59, +$15/BNB, bounds [1, 2523])" },
+    { id: 22, state: 5, ok: true, k: 17, volume: 1387, handlesCount: 6, label: "v6 CSPRNG Dynamic Batch B (Order #65, +$6/BNB, bounds [1, 1337])" },
   ];
 
   for (const b of expectedBatches) {
@@ -258,6 +283,32 @@ async function main() {
     if (bytesA !== 484 || bytesB !== 484) throw new Error(`Expected 484B calldata, got ${bytesA}B / ${bytesB}B`);
     if (selA !== selB) throw new Error(`Selectors differ: ${selA} vs ${selB}`);
     return `Both 484 B (0 B delta), identical selector ${selA}`;
+  });
+
+  await check("Live Chain-97 Raw Calldata Input-Handle Uniqueness (Batch #20 vs #22 counterparties)", async () => {
+    const extractInputs = async (hashes) => {
+      const handles = [];
+      for (const h of hashes) {
+        const tx = await rpcCall("eth_getTransactionByHash", [h], { requireNonNull: true });
+        const clean = tx.input.replace(/^0x/i, "");
+        if (clean.length < 8 + 64 * 4) throw new Error(`Unexpected calldata len for ${h}`);
+        const qHandle = "0x" + clean.slice(8 + 2 * 64, 8 + 3 * 64).toLowerCase();
+        const lHandle = "0x" + clean.slice(8 + 3 * 64, 8 + 4 * 64).toLowerCase();
+        handles.push(qHandle, lHandle);
+      }
+      return handles;
+    };
+    const [h20, h22] = await Promise.all([
+      extractInputs(BATCH20_COUNTERPARTY_TXS),
+      extractInputs(BATCH22_COUNTERPARTY_TXS),
+    ]);
+    const set20 = new Set(h20);
+    const reused = h22.filter((h) => set20.has(h));
+    const uniqueTotal = new Set([...h20, ...h22]).size;
+    if (reused.length > 0 || uniqueTotal !== h20.length + h22.length) {
+      throw new Error(`Calldata input-handle reuse detected: ${reused.length} cross-batch, ${uniqueTotal}/${h20.length + h22.length} unique`);
+    }
+    return `${uniqueTotal}/${h20.length + h22.length} raw calldata input handles unique (0 cross-batch reuse)`;
   });
 
   // 5. Live BNB_ACL_HOST 8-Probe Selective Disclosure, 1-Bit Attester Isolation & Revocable IACL Delegation

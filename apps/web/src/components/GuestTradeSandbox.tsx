@@ -138,6 +138,7 @@ export function GuestTradeSandbox({
   const explorer = CHAIN_97_ADDRESSES.EXPLORER_URL;
   const [infra, setInfra] = useState<LiveInfrastructureStatus | null>(null);
   const [infraLoading, setInfraLoading] = useState<boolean>(false);
+  const [infraError, setInfraError] = useState<boolean>(false);
   const [nowSec, setNowSec] = useState<number>(() => Math.floor(Date.now() / 1000));
 
   const [guestLotsInput, setGuestLotsInput] = useState<string>("75");
@@ -155,6 +156,7 @@ export function GuestTradeSandbox({
     if (isTestEnv) return;
     let cancelled = false;
     setInfraLoading(true);
+    setInfraError(false);
     void readLiveInfrastructureStatus({
       marketAddress: proof.marketAddress,
       keeperAddress: proof.demoParticipantsDisclosure.keeper,
@@ -165,10 +167,15 @@ export function GuestTradeSandbox({
       .then((st) => {
         if (!cancelled) {
           setInfra(st);
+          setInfraError(false);
           onLiveInfraLoaded?.(st);
         }
       })
-      .catch(() => undefined)
+      .catch(() => {
+        if (!cancelled) {
+          setInfraError(true);
+        }
+      })
       .finally(() => {
         if (!cancelled) setInfraLoading(false);
       });
@@ -567,7 +574,7 @@ export function GuestTradeSandbox({
         publicHandles: {
           q: receiptSnap.handles.q,
           limit: receiptSnap.handles.limit,
-          fill: receiptSnap.handles.fill === ZERO_HANDLE ? receiptSnap.handles.q : receiptSnap.handles.fill,
+          fill: receiptSnap.handles.fill,
           refund: receiptSnap.handles.refund,
         },
         calldataBytes,
@@ -611,7 +618,7 @@ export function GuestTradeSandbox({
               <span className="muted-inline">Live Chain-97 demo orders #5 &amp; #17</span>
             </div>
             <div className="value-tile">
-              <span className="muted-label">Order-Flow Leakage (Sim)</span>
+              <span className="muted-label">Order-Flow Leakage (Offline Sim)</span>
               <div className="leak-contrast-mini">
                 <span className="text-ask">AMM -182 bps</span>
                 <span>·</span>
@@ -619,7 +626,7 @@ export function GuestTradeSandbox({
                 <span>·</span>
                 <strong className="text-bid">Callbook 0 bps</strong>
               </div>
-              <span className="muted-inline">Same order book, hidden size &amp; limit</span>
+              <span className="muted-inline">Simulated 3-venue benchmark (not live chain telemetry)</span>
             </div>
             <div className="value-tile">
               <span className="muted-label">Live Dynamic Ladder Center</span>
@@ -649,7 +656,7 @@ export function GuestTradeSandbox({
               disabled={busy}
               onClick={() => void handleSampleEncryptOnly()}
             >
-              Encrypt Sample Only (0 tx, ~1s)
+              Encrypt Sample Only (0 tx, local WASM)
             </button>
             <button type="button" className="btn btn-secondary" onClick={onJumpToCrackIt}>
               Crack This Order &rarr;
@@ -659,14 +666,22 @@ export function GuestTradeSandbox({
           {/* Live Chain-97 Infrastructure Strip (auto-loaded via pure RPC on mount) */}
           <div className="infra-strip mono" aria-label="Live Chain 97 infrastructure telemetry">
             <span>
-              <i className="dot dot-bid" aria-hidden="true" /> Keeper:{" "}
-              <strong>{infra ? `${infra.keeperTbnb} tBNB` : "Live 24/7"}</strong>
+              <i className={infra ? "dot dot-bid" : "dot dot-gold"} aria-hidden="true" /> Keeper:{" "}
+              <strong>
+                {infra ? `${infra.keeperTbnb} tBNB` : infraLoading ? "Checking Chain 97..." : infraError ? "Unavailable (RPC)" : "Pending RPC"}
+              </strong>
             </span>
             <span>·</span>
             <span>
               Dynamic MM Operators:{" "}
               <strong>
-                {infra ? `${infra.demoOperatorsActive}/${infra.demoOperatorsTotal} ACTIVE` : "6/6 ACTIVE"}
+                {infra
+                  ? `${infra.demoOperatorsActive}/${infra.demoOperatorsTotal} ACTIVE`
+                  : infraLoading
+                    ? "Checking..."
+                    : infraError
+                      ? "Unavailable (RPC)"
+                      : "Pending RPC"}
               </strong>
             </span>
             <span>·</span>
@@ -675,7 +690,9 @@ export function GuestTradeSandbox({
               <strong>
                 {infra
                   ? `${infra.totalOrders} (${infra.demoOrders} demo-MM + ${infra.externalOrders} separate/guest)`
-                  : `${proof.totalDisclosedDemoOrders + (proof.separateTestOrdersCount ?? 1)} live`}
+                  : infraError
+                    ? "Unavailable (RPC)"
+                    : `${proof.totalDisclosedDemoOrders + (proof.separateTestOrdersCount ?? 1)} recorded`}
               </strong>
             </span>
             <span>·</span>
@@ -861,7 +878,11 @@ export function GuestTradeSandbox({
                   </div>
                   <div>
                     <span className="muted-label">Encrypted Fill Handle</span>
-                    <code>{shortenHash(settledResult.publicHandles.fill, 14, 10)}</code>
+                    <code>
+                      {settledResult.publicHandles.fill === ZERO_HANDLE
+                        ? "0x0000...0000 (unclaimed)"
+                        : shortenHash(settledResult.publicHandles.fill, 14, 10)}
+                    </code>
                   </div>
                 </div>
               </div>

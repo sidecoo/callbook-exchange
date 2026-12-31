@@ -7,7 +7,7 @@ Serves apps/web/dist/ with the exact headers parsed from apps/web/public/_header
    auto-loaded Chain-97 live infrastructure telemetry (no "Click Refresh"), and Crack This Order challenge.
 3. Crack It tab: v5 130-80=50 subtraction demo + v6 guess form + owner receipt reveal.
 4. Proofs tab: Rolling Price-Ladder Discovery table, 1-Bit Best-Execution Attester proof,
-   8-Probe Live BNB_ACL_HOST Isolation Matrix, Attempt Unauthorized Decrypt (NotEntitledError),
+   8-Probe Live BNB_ACL_HOST Isolation Matrix, Attempt Unauthorized Decrypt (ACL DENIED),
    Live KMS Public Decryption (EXACT 6/6 MATCH), and Forensic Diff (0 bytes delta).
 5. How It Works tab: ConfidentialTokenWrappersRegistry live check (REGISTRY VERIFIED).
 6. Trading Desk under Trade tab with injected mock EIP-1193 wallet on Chain 97:
@@ -169,7 +169,7 @@ def main() -> int:
             print("[e2e] 8-Probe Live BNB_ACL_HOST Isolation Matrix passed")
 
             page.get_by_role("button", name="Attempt Unauthorized Decrypt (Live Check)").click()
-            page.get_by_text("BLOCKED BY ON-CHAIN ACL (NotEntitledError)").wait_for(timeout=20_000)
+            page.get_by_text("ACL DENIED (persistAllowed = false)").wait_for(timeout=20_000)
             print("[e2e] Live Attempt Unauthorized Decrypt blocked by BNB_ACL_HOST")
 
             t_kms = time.time()

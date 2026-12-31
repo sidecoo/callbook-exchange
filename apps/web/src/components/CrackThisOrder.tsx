@@ -160,9 +160,10 @@ export function CrackThisOrder({ compact = false, onOpenFullChallenge }: CrackTh
 
           <p className="panel-subcopy">
             In v6, the Oracle counterparty bot draws fresh CSPRNG quantities (50–2,500 lots) and randomized priority
-            tiers on <strong>every single batch</strong>, re-encrypting fresh handles each time (
-            <strong>{v6Bundle.crossBatchHandleReuseCount} handle reuse</strong> verified across live Chain-97 batches;{" "}
-            <strong>0/50 exact extractions</strong> in adversarial simulation). Try to guess Order #
+            tiers on <strong>every single batch</strong>, injecting at least 2 cover orders per side and re-encrypting
+            fresh handles each time (<strong>{v6Bundle.crossBatchHandleReuseCount} raw calldata input-handle reuse</strong>{" "}
+            verified across Chain-97 Batches #20 &amp; #22; <strong>0/50 exact extractions</strong> in offline Monte
+            Carlo simulation, with ~1.5%–3.6% narrow &le;2-candidate edge cases in thin books). Try to guess Order #
             {challenge.orderId}&apos;s hidden size from the public clearing tuple below:
           </p>
 
@@ -248,7 +249,8 @@ export function CrackThisOrder({ compact = false, onOpenFullChallenge }: CrackTh
                 ) : (
                   <span className="text-ask">Outside feasible public range — </span>
                 )}
-                public clearing totals only constrain Order #{challenge.orderId} to the wide interval{" "}
+                public clearing totals (assuming Order #{challenge.orderId} filled, L &ge; k*) only constrain its size
+                to the wide interval{" "}
                 <strong>
                   [{formatLots(bounds.minFeasibleLots)}, {formatLots(bounds.maxFeasibleLots)}] lots
                 </strong>{" "}

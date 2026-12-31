@@ -1,7 +1,7 @@
-# Upstream Issue Draft: `fhevm-lint` v1.0.0 — 3 False Positives on `@fhevm/solidity@0.14.9` Multi-Chain & ERC-7984 Contracts
+# Third-Party `fhevm-lint` v1.0.0 Issue: 3 False Positives on `@fhevm/solidity@0.14.9` Multi-Chain & ERC-7984 Contracts
 
-- **Target Repository**: `0xE1337/fhevm-skill` (or Zama fhEVM static-linter upstream)
-- **Suggested Title**: `bug(fhevm-lint): false positives on ZamaMultiChainConfig (R-007), ERC-7984 interfaces (R-006), and ephemeral/helper-granted handles (R-002)`
+- **Opened Issue**: [`0xE1337/fhevm-skill#1`](https://github.com/0xE1337/fhevm-skill/issues/1) (third-party `fhevm-lint` community skill repository)
+- **Title**: `bug(fhevm-lint): false positives on ZamaMultiChainConfig (R-007), ERC-7984 interfaces (R-006), and ephemeral/helper-granted handles (R-002)`
 - **Discovered While Building**: [Callbook Exchange](https://github.com/sidecoo/callbook-exchange) (`@fhevm/solidity@0.14.9`, OpenZeppelin `confidential-contracts@0.5.3`, Solidity `0.8.27`, BSC Testnet Chain 97)
 
 ---

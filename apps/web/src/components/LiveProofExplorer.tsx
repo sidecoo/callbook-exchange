@@ -452,18 +452,20 @@ export function LiveProofExplorer(_props: LiveProofExplorerProps = {}) {
           <div>
             <h2>1-Bit Best-Execution Attestation &amp; 8-Probe Live ACL Isolation</h2>
             <p className="panel-subcopy">
-              Deployed as an immutable zero-redeploy plugin{" "}
+              Deployed as an immutable zero-redeploy plugin bound strictly to{" "}
+              <code>MARKET = {shortenHash(proof.marketAddress, 8, 6)}</code>{" "}
               <a
                 href={`${explorer}/address/${attesterProof.attesterAddress}`}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="footer-link mono"
               >
-                CallbookComplianceAttester ({shortenHash(attesterProof.attesterAddress, 8, 6)}) ↗
+                CallbookComplianceAttester v2 ({shortenHash(attesterProof.attesterAddress, 8, 6)}) ↗
               </a>{" "}
-              (Sourcify <code>exact_match</code>). Proves in FHE that Order #{attesterProof.orderId} filled at a price
-              strictly better than the trader&apos;s secret limit — revealing only <strong>1 bit</strong> to the
-              verifier while keeping raw size, limit price, fill, and refund <strong>ACL Denied</strong>.
+              (Sourcify <code>exact_match</code>, superseding v1 <code>0xb4BC...12Ce</code>). Proves in FHE that Order
+              #{attesterProof.orderId} filled at a price strictly better than the trader&apos;s secret limit — revealing
+              only <strong>1 bit</strong> to the verifier while keeping raw size, limit price, fill, and refund{" "}
+              <strong>ACL Denied</strong>.
             </p>
           </div>
           <span className="badge badge-bid mono">1-BIT PROOF · ZERO CORE REDEPLOY</span>
@@ -551,12 +553,13 @@ export function LiveProofExplorer(_props: LiveProofExplorerProps = {}) {
           {unauthResult && (
             <div className="decrypted-box mono crack-v5" role="status" style={{ marginTop: "0.6rem" }}>
               <div>
-                <strong className="text-ask">BLOCKED BY ON-CHAIN ACL ({unauthResult.errorCode})</strong> ·{" "}
+                <strong className="text-ask">ACL DENIED (persistAllowed = false)</strong> ·{" "}
                 {unauthResult.elapsedMs} ms live Chain-97 check
               </div>
               <div>{unauthResult.message}</div>
               <div className="muted-inline">
-                Probe address: {unauthResult.probeAddress} · persistAllowed = {String(unauthResult.persistAllowed)}
+                Probe address: {unauthResult.probeAddress} · persistAllowed = {String(unauthResult.persistAllowed)} ·
+                verdict = {unauthResult.errorCode}
               </div>
             </div>
           )}

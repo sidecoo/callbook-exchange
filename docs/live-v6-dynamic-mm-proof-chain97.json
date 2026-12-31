@@ -4,6 +4,7 @@
   "marketAddress": "0xD0D4DEa970Ff4a908A964d094aCf84D79840301E",
   "walletAttribution": "Separate test wallet (ours, outside the 6 disclosed demo-MM wallets)",
   "crossBatchHandleReuseCount": 0,
+  "crossBatchCalldataInputHandleReuseCount": 0,
   "batches": [
     {
       "batchId": 20,
@@ -53,10 +54,30 @@
       },
       "publicAttackerBounds": {
         "minFeasibleLots": 1,
-        "maxFeasibleLots": 2623,
-        "intervalWidthLots": 2622,
-        "exactExtractionPossible": false
+        "maxFeasibleLots": 2523,
+        "intervalWidthLots": 2522,
+        "exactExtractionPossible": false,
+        "assumesExternalOrderFilled": true
       },
+      "counterpartyTxHashes": [
+        "0xb4a96d2b724e6c084d77c6b4e73f24e74a32583f637063c66f5be7c2245668af",
+        "0x4b8722c5b6dc887300fe581adb5ae5e7dffbffa5dacd814070c98d00c2cbfb84",
+        "0x05831a9f77e9ecaf1963d56a35f8b58b6ec085abf9931f7244634fb1d667370d",
+        "0x373aa02e4554c6008d5ca4249aa006acc488f4332c581b8623ac76a1be48f278",
+        "0x36408ddb46eb97b4a560021f4d4a25f9aec5ef44239804e196cdbc25ada31dd7"
+      ],
+      "counterpartyCalldataInputHandles": [
+        "0xb63d497c0c3197b562190ee1f3e67f23d9062f40840000000000000000610500",
+        "0xb2770ea3eee8e92f3a95ae1f47959cc72c03a4cdfe0100000000000000610200",
+        "0x770561f4a7de604ec6c0d8b804236b7a42531455830000000000000000610500",
+        "0xa6996acf5d1738b1648c6c41bab6dc39e023a6adaa0100000000000000610200",
+        "0xecca7480b07caa5f8733479c5615b6f827310ef8d80000000000000000610500",
+        "0x8850ca49c0a809fbdc5dd243e3c289fcea7eab11360100000000000000610200",
+        "0xfdf612bb9d570c45b65a7b4364d945139531d53ca40000000000000000610500",
+        "0xcfbea6aa2598bf0ca694501362da55f404dbc8f2410100000000000000610200",
+        "0x02a979885215df9a59a439e6bda9e6d4f80e9b1c7f0000000000000000610500",
+        "0x4ffa5ff1f748292fb461b7583be0e0064e81fa11bb0100000000000000610200"
+      ],
       "counterpartyHandles": [
         "0xf574fe9c216736ae0191cc3a8cde6abaf8296ddab0ff00000000000000610500",
         "0x37c6df7e0055778d9c8c3fbb42568bafb524eac7ecff00000000000000610200",
@@ -118,10 +139,30 @@
       },
       "publicAttackerBounds": {
         "minFeasibleLots": 1,
-        "maxFeasibleLots": 2500,
-        "intervalWidthLots": 2499,
-        "exactExtractionPossible": false
+        "maxFeasibleLots": 1337,
+        "intervalWidthLots": 1336,
+        "exactExtractionPossible": false,
+        "assumesExternalOrderFilled": true
       },
+      "counterpartyTxHashes": [
+        "0x93500a7b453d16de21196f1f8ca95f92fd674a4f7cbe22c6e9ade5c546d5004a",
+        "0x4670c989bcad7788c17b4de7706193515019df19c22f178a8c3aee4b41ec5c4a",
+        "0xbefb605538bcab529c93a62020a0bbcde1b169f9883e335c39cd4fb11eb6e48b",
+        "0x4bdbc96a166b28879fba38cda379b42c7f730c71a46834628e8a0be4e944fdcd",
+        "0x263db33fc9ea9b778614a0b12bbd2540e13c67966bc86fffdfb30fa63377199f"
+      ],
+      "counterpartyCalldataInputHandles": [
+        "0x2fb7b871a63d91abdb06dd8e9a0b9a7d008204ecf80000000000000000610500",
+        "0x72d88a066bf018ac70144af0ee21db0dd52dc6f0f90100000000000000610200",
+        "0x9fb75bbed951dddc7136b9163f568bc83ba1fc99a80000000000000000610500",
+        "0x226280e50b624033b09eb5e074e5668fe57811af430100000000000000610200",
+        "0x06a8606268ce88c262a26a85df814eef0a52bd3b600000000000000000610500",
+        "0x31918b8153d69ca111e84575e63ba97ed6314f17060100000000000000610200",
+        "0xf690a6aff9d937159a5cac820bf794c1ae23aa56590000000000000000610500",
+        "0xdeb32ee58a1fcdd71f417155dbc1280e92118a4c2a0100000000000000610200",
+        "0xfcd56f83b2fa9fa0efb50e78a9fa3443ea949e58620000000000000000610500",
+        "0x351aac77933887b650719a5f77d8fdf0fc9a93b45b0100000000000000610200"
+      ],
       "counterpartyHandles": [
         "0x5731d8f278bb6f6123690ebabbb033a310dde9731eff00000000000000610500",
         "0xe27ca8b2096eed651d549d078b82c66f8cb402143cff00000000000000610200",

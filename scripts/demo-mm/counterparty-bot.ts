@@ -17,6 +17,7 @@
 import { randomInt } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import {
   createPublicClient,
   createWalletClient,
@@ -56,6 +57,8 @@ const MAX_DAILY_BATCHES = Number(process.env.MAX_DAILY_BATCHES || "200");
 const MIN_LOT_SIZE = Math.max(50, Number(process.env.MIN_LOT_SIZE || "50"));
 const MAX_LOT_SIZE = Math.max(MIN_LOT_SIZE + 50, Number(process.env.MAX_LOT_SIZE || "2500"));
 const MAX_SIDE_TOTAL_LOTS = Math.min(9_000, Number(process.env.MAX_SIDE_TOTAL_LOTS || "8000"));
+const MAX_ORDERS_PER_SIDE = 1024;
+const MIN_COVER_PER_SIDE = Math.min(3, Math.max(2, Number(process.env.MIN_COVER_PER_SIDE || "2")));
 const QUEUE_TARGET_DEPTH = Math.max(1, Number(process.env.QUOTE_QUEUE_DEPTH || "2"));
 const MIN_BUYER_TBNB = Number(process.env.MIN_BUYER_TBNB || "0.0015");
 const MIN_SELLER_TBNB = Number(process.env.MIN_SELLER_TBNB || "0.0012");
@@ -133,6 +136,42 @@ function shuffleCrypto<T>(items: readonly T[]): T[] {
     out[j] = tmp;
   }
   return out;
+}
+
+/**
+ * Computes how many CSPRNG demo cover orders to send on each side for an external-triggered batch.
+ *
+ * Anti-Sybil hardening:
+ *   - Always injects at least `minCoverPerSide` (default 2) fresh CSPRNG demo orders on BOTH sides
+ *     regardless of how many external orders are already present, preventing a 3-order Sybil from
+ *     suppressing all demo cover quotes down to 0.
+ *   - Still satisfies the 3-order per-side quorum when the opposite side has 0 external orders.
+ *   - Strictly respects the TwoSidedMarket `MAX_ORDERS = 1024` per-side cap.
+ */
+export function computeDemoCoverTargets(params: {
+  currentBids: number;
+  currentAsks: number;
+  alreadySentBuys: number;
+  alreadySentSells: number;
+  minCoverPerSide?: number;
+  maxOrdersPerSide?: number;
+}): { neededBuys: number; neededSells: number } {
+  const minCover = Math.min(3, Math.max(1, params.minCoverPerSide ?? MIN_COVER_PER_SIDE));
+  const maxOrders = params.maxOrdersPerSide ?? MAX_ORDERS_PER_SIDE;
+
+  const externalBids = Math.max(0, params.currentBids - params.alreadySentBuys);
+  const externalAsks = Math.max(0, params.currentAsks - params.alreadySentSells);
+
+  const targetDemoBuys = Math.min(3, Math.max(minCover, 3 - externalBids));
+  const targetDemoSells = Math.min(3, Math.max(minCover, 3 - externalAsks));
+
+  const remainingBuyCap = Math.max(0, maxOrders - params.currentBids);
+  const remainingSellCap = Math.max(0, maxOrders - params.currentAsks);
+
+  return {
+    neededBuys: Math.min(remainingBuyCap, Math.max(0, targetDemoBuys - params.alreadySentBuys)),
+    neededSells: Math.min(remainingSellCap, Math.max(0, targetDemoSells - params.alreadySentSells)),
+  };
 }
 
 /**
@@ -550,8 +589,16 @@ async function main() {
         }
 
         const alreadySent = sentWalletsByBatch.get(batchId) ?? new Set<string>();
-        const neededBuys = Math.max(0, 3 - Number(counts[0]));
-        const neededSells = Math.max(0, 3 - Number(counts[1]));
+        const alreadySentBuys = slot.buys.filter((q) => alreadySent.has(q.wallet.address.toLowerCase())).length;
+        const alreadySentSells = slot.sells.filter((q) => alreadySent.has(q.wallet.address.toLowerCase())).length;
+        const { neededBuys, neededSells } = computeDemoCoverTargets({
+          currentBids: Number(counts[0]),
+          currentAsks: Number(counts[1]),
+          alreadySentBuys,
+          alreadySentSells,
+          minCoverPerSide: MIN_COVER_PER_SIDE,
+          maxOrdersPerSide: MAX_ORDERS_PER_SIDE,
+        });
         const buyCandidates = slot.buys
           .filter((q) => !alreadySent.has(q.wallet.address.toLowerCase()))
           .slice(0, neededBuys);
@@ -570,7 +617,7 @@ async function main() {
         sentWalletsByBatch.set(batchId, alreadySent);
         const gasPrice = await getGasPrice();
         console.log(
-          `[demo-mm] backfilling batch #${batchId} with single-use pool #${slot.poolId} (${secondsLeft}s left): +${buyCandidates.length} buys, +${sellCandidates.length} sells`,
+          `[demo-mm] backfilling batch #${batchId} with single-use pool #${slot.poolId} (${secondsLeft}s left, minCover=${MIN_COVER_PER_SIDE}): +${buyCandidates.length} buys, +${sellCandidates.length} sells`,
         );
 
         const settled = await Promise.allSettled(
@@ -590,7 +637,16 @@ async function main() {
               gas: q.side === "buy" ? 8_500_000n : 6_800_000n,
               gasPrice,
             });
-            console.log(`[demo-mm] sent ${q.wallet.label} ${fn} batch #${batchId} (pool #${slot!.poolId}): ${hash}`);
+            const rcpt = await publicClient.waitForTransactionReceipt({
+              hash,
+              timeout: 35_000,
+            });
+            if (rcpt.status !== "success") {
+              throw new Error(`${q.wallet.label} ${fn} reverted on-chain (${hash})`);
+            }
+            console.log(
+              `[demo-mm] confirmed ${q.wallet.label} ${fn} batch #${batchId} (pool #${slot!.poolId}, block ${rcpt.blockNumber}): ${hash}`,
+            );
             return q.wallet.address.toLowerCase();
           }),
         );
@@ -625,6 +681,8 @@ async function main() {
         daily_filled_batches: counters.dailyFilledBatches,
         daily_cap: MAX_DAILY_BATCHES,
         total_filled_batches: counters.totalFilledBatches,
+        min_cover_per_side: MIN_COVER_PER_SIDE,
+        receipt_confirmed: true,
         queued_fresh_pools: quoteQueue.length,
         unique_pools_generated: counters.uniquePoolsGenerated,
         min_buyer_tbnb: readiness.minBuyerTbnb,
@@ -642,7 +700,12 @@ async function main() {
   console.log("[demo-mm] stopped cleanly");
 }
 
-main().catch((err) => {
-  console.error("[demo-mm] fatal:", err);
-  process.exit(1);
-});
+const isDirectRun =
+  process.argv[1] && path.resolve(fileURLToPath(import.meta.url)) === path.resolve(process.argv[1]);
+
+if (isDirectRun) {
+  main().catch((err) => {
+    console.error("[demo-mm] fatal:", err);
+    process.exit(1);
+  });
+}

@@ -20,6 +20,7 @@ import {
   createPublicClient,
   createWalletClient,
   decodeEventLog,
+  decodeFunctionData,
   fallback,
   http,
   parseAbi,
@@ -60,6 +61,7 @@ const MARKET_ABI = parseAbi([
   "function receipt(uint256 id) view returns ((address owner, uint64 batch, bool buy, bool claimed, bytes32 limit, bytes32 requested, bytes32 q, bytes32 need, bytes32 escrow, bytes32 fill, bytes32 payment, bytes32 refund, bytes32 baseDebt, bytes32 quoteDebt))",
   "function roll() external",
   "function submitBuy(bytes32 ladderId, uint64 maxBatchId, bytes32 q, bytes32 limit, bytes proof) external payable returns (uint256)",
+  "function submitSell(bytes32 ladderId, uint64 maxBatchId, bytes32 q, bytes32 limit, bytes proof) external payable returns (uint256)",
   "event Submitted(uint256 indexed id, uint64 indexed batch, address indexed owner, bool buy)",
   "event Advanced(uint64 indexed batch, uint8 state, uint8 phase, uint8 cursor)",
 ]);
@@ -198,7 +200,33 @@ async function runSingleDynamicRound(
         }),
       ]);
 
-      // Collect all counterparty ciphertext handles in this batch to verify 0 cross-batch handle reuse
+      // Collect raw submitted calldata input handles (NOT post-computation receipt handles) for every counterparty order
+      const subLogs = await publicClient.getLogs({
+        address: MARKET_ADDR,
+        event: parseAbi(["event Submitted(uint256 indexed id, uint64 indexed batch, address indexed owner, bool buy)"])[0],
+        args: { batch: batchId },
+        fromBlock: startBlock,
+        toBlock: endBlock,
+      });
+      const counterpartyCalldataInputHandles: Hex[] = [];
+      const counterpartyTxHashes: Hex[] = [];
+      for (const sl of subLogs) {
+        const oid = (sl.args as { id: bigint }).id;
+        if (oid === orderId) continue;
+        const tx = await publicClient.getTransaction({ hash: sl.transactionHash });
+        const dec = decodeFunctionData({ abi: MARKET_ABI, data: tx.input });
+        if (dec.functionName !== "submitBuy" && dec.functionName !== "submitSell") {
+          throw new Error(`Unexpected counterparty tx function ${dec.functionName} (${sl.transactionHash})`);
+        }
+        const [, , qInputHandle, limitInputHandle] = dec.args as [Hex, bigint, Hex, Hex, Hex];
+        counterpartyTxHashes.push(sl.transactionHash);
+        counterpartyCalldataInputHandles.push(qInputHandle, limitInputHandle);
+      }
+      if (counterpartyCalldataInputHandles.length === 0) {
+        throw new Error(`No counterparty calldata input handles decoded for batch #${batchId}`);
+      }
+
+      // Also record post-computation receipt handles for reference
       const counterpartyHandles: Hex[] = [];
       for (let oid = startOrderId; oid < endOrderId; oid++) {
         const r = await publicClient.readContract({ address: MARKET_ADDR, abi: MARKET_ABI, functionName: "receipt", args: [oid] });
@@ -241,9 +269,14 @@ async function runSingleDynamicRound(
       const decPayment = unwrapNum(decMap[oRcpt.payment]);
       const decRefund = unwrapNum(decMap[oRcpt.refund]);
 
-      // Public attacker feasible interval (given ONLY public tuple + open-source v6 bot range [50, 2500])
+      // Public attacker feasible interval (assuming external BUY order filled, L_ext >= k*,
+      // given ONLY public 6-field tuple + open-source v6 bot range [50, 2500] and buy tiers L19..21 / L16..18)
+      const kStar = Number(res.k);
+      const guaranteedDemoBuys = (kStar <= 19 ? 1 : 0) + (kStar <= 16 ? 1 : 0);
       const minQ = res.buyersRationed ? Math.max(1, Number(res.level) - 5000) : 1;
-      const maxQ = res.buyersRationed ? Math.max(minQ, Number(res.level) - 50) : Math.max(Number(res.volume), 2500);
+      const maxQ = res.buyersRationed
+        ? Math.max(minQ, Number(res.level) - guaranteedDemoBuys * 50)
+        : Math.max(minQ, Number(res.volume) - guaranteedDemoBuys * 50);
 
       return {
         batchId: Number(batchId),
@@ -289,7 +322,10 @@ async function runSingleDynamicRound(
           maxFeasibleLots: maxQ,
           intervalWidthLots: maxQ - minQ,
           exactExtractionPossible: maxQ === minQ,
+          assumesExternalOrderFilled: true,
         },
+        counterpartyTxHashes,
+        counterpartyCalldataInputHandles,
         counterpartyHandles,
       };
     }
@@ -353,11 +389,13 @@ async function main() {
     console.log("\n--- Round 2: Dynamic CSPRNG Batch B (230 lots @ L19) ---");
     const roundB = await runSingleDynamicRound(wcExt, extAcct.address, sdk, 230, 19);
 
-    const setA = new Set(roundA.counterpartyHandles.map((h) => h.toLowerCase()));
-    const reusedHandles = roundB.counterpartyHandles.filter((h) => setA.has(h.toLowerCase()));
-    console.log(`\n=== Cross-Batch Handle Reuse Check: ${reusedHandles.length} reused handles (expected 0) ===`);
+    const setA = new Set(roundA.counterpartyCalldataInputHandles.map((h) => h.toLowerCase()));
+    const reusedHandles = roundB.counterpartyCalldataInputHandles.filter((h) => setA.has(h.toLowerCase()));
+    console.log(
+      `\n=== Cross-Batch Raw Calldata Input-Handle Reuse Check: ${reusedHandles.length} reused handles across ${roundA.counterpartyCalldataInputHandles.length}+${roundB.counterpartyCalldataInputHandles.length} inputs (expected 0) ===`,
+    );
     if (reusedHandles.length > 0) {
-      throw new Error(`Found ${reusedHandles.length} reused counterparty handles across batches!`);
+      throw new Error(`Found ${reusedHandles.length} reused counterparty calldata input handles across batches!`);
     }
 
     const out = {

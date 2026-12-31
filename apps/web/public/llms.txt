@@ -8,8 +8,10 @@
 - Demo Video: https://youtu.be/Q_8uTqbdWhU
 - Source Code: https://github.com/sidecoo/callbook-exchange
 - Network: BSC Testnet (chainId 97)
+- Status: Unaudited testnet software (BSC Testnet, chainId 97; not deployed on mainnet)
+- Privacy Boundary: Order size (q), limit price (L), non-boundary book levels, and receipts are FHE-encrypted; wallet addresses, buy/sell side, submission timestamps, ERC-20 wrap/unwrap amounts, and the 6-field post-clearing tuple (ok, k*, T, buyersRationed, A_p, A_lvl) are public by design (see THREAT-MODEL.md & visibility.json)
 - TwoSidedMarket (cWBNB/cUSDCMock): 0xD0D4DEa970Ff4a908A964d094aCf84D79840301E
-- CallbookComplianceAttester (1-bit best-execution & fill-threshold plugin, Sourcify exact_match): 0xb4BC7d80c0E34eAF90e5FbD5743A02F3840412Ce
+- CallbookComplianceAttester v2 (1-bit best-execution & fill-threshold plugin bound to immutable MARKET=0xD0D4...301E, Sourcify exact_match; supersedes v1 0xb4BC7d80c0E34eAF90e5FbD5743A02F3840412Ce): 0xf8806a8F6fE0eA464FE9638b9d53716Cb1240FAa
 - ConfidentialWBNB (cWBNB): 0xA4F5dD56813f1AC0d1382cFBB8f298714e2031D4
 - MarketFactory: 0x5F10600E297839cC0BeCDF0e7730ec65aC602c2c
 - Official Zama cUSDCMock: 0xbD875FBC6048461f703691793049Da082CeF9e78 (ConfidentialTokenWrappersRegistry verified = true)

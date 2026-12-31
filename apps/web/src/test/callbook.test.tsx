@@ -278,9 +278,9 @@ describe("Live Chain-97 Proofs Bundle (v1-v6) & Batch Tuple Decoding", () => {
     expect(f.orders).toHaveLength(18);
     expect(f.result.volume).toBe(220);
 
-    // v6 Compliance Attester
+    // v6 Compliance Attester v2 (immutable MARKET binding)
     const att = LIVE_CHAIN_97_PROOFS.complianceAttester;
-    expect(att.attesterAddress).toBe("0xb4BC7d80c0E34eAF90e5FbD5743A02F3840412Ce");
+    expect(att.attesterAddress).toBe("0xf8806a8F6fE0eA464FE9638b9d53716Cb1240FAa");
     expect(att.bestExecution.verifierDecrypted).toBe(true);
     expect(att.fillAtLeast50.verifierDecrypted).toBe(true);
     expect(att.aclIsolation.verifierOnRawOrderFill).toBe(false);
@@ -300,8 +300,11 @@ describe("Live Chain-97 Proofs Bundle (v1-v6) & Batch Tuple Decoding", () => {
     expect(v6Dyn.batches).toHaveLength(2);
     expect(v6Dyn.batches[0].batchId).toBe(20);
     expect(v6Dyn.batches[0].orderId).toBe(59);
-    expect(v6Dyn.batches[0].publicAttackerBounds.intervalWidthLots).toBeGreaterThan(2_000);
+    expect(v6Dyn.batches[0].publicAttackerBounds.maxFeasibleLots).toBe(2_523);
+    expect(v6Dyn.batches[0].publicAttackerBounds.intervalWidthLots).toBe(2_522);
     expect(v6Dyn.batches[1].batchId).toBe(22);
+    expect(v6Dyn.batches[1].publicAttackerBounds.maxFeasibleLots).toBe(1_337);
+    expect(v6Dyn.batches[1].publicAttackerBounds.intervalWidthLots).toBe(1_336);
 
     const d = LIVE_CHAIN_97_PROOFS.disclosure;
     expect(d).not.toBeNull();
@@ -391,6 +394,8 @@ describe("ABI Parity Against Deployed Solidity Contracts (Core + ComplianceAttes
       expect(attesterFnNames).toContain(fn);
       expect(attesterSrc).toContain(`function ${fn}(`);
     }
+    expect(attesterFnNames).toContain("MARKET");
+    expect(attesterSrc).toContain("address public immutable MARKET;");
     expect(attesterFnNames).toContain("totalAttestations");
     expect(attesterSrc).toContain("uint256 public totalAttestations;");
 
@@ -815,7 +820,7 @@ describe("v5/v6 Honest Attribution, Crack This Order Challenge, 8-Probe ACL & SE
     fireEvent.click(screen.getByRole("button", { name: /Try to Crack It/i }));
     expect(guessInput).toHaveAttribute("aria-invalid", "false");
     expect(screen.getByText(/Public Feasibility Check for Guess = 250 lots/i)).toBeInTheDocument();
-    expect(screen.getByText(/\[1, 2,623\] lots/i)).toBeInTheDocument();
+    expect(screen.getByText(/\[1, 2,523\] lots/i)).toBeInTheDocument();
 
     // Owner voluntarily reveals private EIP-712 decrypted receipt
     fireEvent.click(screen.getByRole("button", { name: /Reveal Owner Receipt/i }));

@@ -16,7 +16,7 @@ description: Trade and audit confidential two-sided 60-second batch auctions on 
 | Contract | Address | Notes |
 | --- | --- | --- |
 | `TwoSidedMarket` (`cWBNB / cUSDCMock`) | `0xD0D4DEa970Ff4a908A964d094aCf84D79840301E` | Admin-free EIP-1167 clone (`K=32`, 60s batches, 0.0001 BNB order fee) |
-| `CallbookComplianceAttester` (Plugin) | `0xb4BC7d80c0E34eAF90e5FbD5743A02F3840412Ce` | Zero-redeploy 1-bit best-execution & fill-threshold attestation plugin (Sourcify `exact_match`) |
+| `CallbookComplianceAttester` (Plugin v2) | `0xf8806a8F6fE0eA464FE9638b9d53716Cb1240FAa` | Zero-redeploy 1-bit best-execution & fill-threshold plugin bound to immutable `MARKET` (Sourcify `exact_match`; supersedes v1 `0xb4BC...12Ce`) |
 | `ConfidentialWBNB` (`cWBNB`) | `0xA4F5dD56813f1AC0d1382cFBB8f298714e2031D4` | Unmodified OpenZeppelin `ERC7984ERC20Wrapper` v0.5.3 + `depositAndWrap(to)` (Sourcify `exact_match`) |
 | `MarketFactory` | `0x5F10600E297839cC0BeCDF0e7730ec65aC602c2c` | Permissionless non-upgradeable clone factory |
 | Zama Official `cUSDCMock` | `0xbD875FBC6048461f703691793049Da082CeF9e78` | Official ERC-7984 quote token (6 decimals; verified `true` in `ConfidentialTokenWrappersRegistry`) |
@@ -35,7 +35,7 @@ description: Trade and audit confidential two-sided 60-second batch auctions on 
    - Call `submitBuy(ladderId, maxBatchId, encQ, encL, inputProof)` or `submitSell(...)` with `msg.value = 100000000000000` (`0.0001 BNB`).
 4. **Tri-Path Selective Disclosure & Compliance Audit**:
    - **Path A — Single-Order Permanent Disclosure (`TwoSidedMarket.disclose(orderId, humanOwnerOrAuditor)`)**: Grants permanent read-only access to the 8 encrypted receipt handles of one specific `orderId` (max 3 viewers).
-   - **Path B — 1-Bit Best-Execution & Fill-Threshold Attestation (`CallbookComplianceAttester.proveBestExecution / proveFillAtLeast`)**: Disclose the order to `0xb4BC7d80c0E34eAF90e5FbD5743A02F3840412Ce`, then mint a 1-bit `ebool` attestation for a verifier — proving strict price improvement or minimum fill while keeping raw `fill`/`limit`/`q` strictly `ACL Denied` to that verifier.
+   - **Path B — 1-Bit Best-Execution & Fill-Threshold Attestation (`CallbookComplianceAttester.proveBestExecution / proveFillAtLeast`)**: Disclose the order to `0xf8806a8F6fE0eA464FE9638b9d53716Cb1240FAa` (v2 plugin bound to immutable `MARKET = 0xD0D4DEa970Ff4a908A964d094aCf84D79840301E`), then mint a 1-bit `ebool` attestation for a verifier — proving strict price improvement or minimum fill while keeping raw `fill`/`limit`/`q` strictly `ACL Denied` to that verifier.
    - **Path C — Time-Bounded Revocable Delegation (`BNB_ACL_HOST.delegateForUserDecryption(delegate, contractAddress, expirationTimestamp)`)**: Grants a zero-fund compliance key time-bounded decryption rights over `cUSDCMock`, `cWBNB`, or `TwoSidedMarket`, revocable anytime via `revokeDelegationForUserDecryption` (blocks future decrypts; cannot erase plaintexts decrypted prior to revocation). Pairs directly with `goldsky/pipeline.yaml` (`zama.decrypted_transfers` v1.0.0).
    - **Binance Wallet `.ai` Agent ID Tagging**: Operators using `.ai` Agent IDs (such as `sidecoo.ai`, Official Agent ID `#8` / Pioneer `#3`) can link their handle client-side in the web terminal without leaking identity metadata on-chain.
 

@@ -27,7 +27,7 @@ export const CHAIN_97_ADDRESSES = {
   TwoSidedMarketImpl: "0x220384A170F31625e7f71b04F8514F1bE5386164",
   ClearingLibrary: "0x4A8535B6B889F232a15049FE550B79c085032494",
   OrdersLibrary: "0x2F5E5eC0241a5269a1DAA32423005858BE58d912",
-  CallbookComplianceAttester: "0xb4BC7d80c0E34eAF90e5FbD5743A02F3840412Ce",
+  CallbookComplianceAttester: "0xf8806a8F6fE0eA464FE9638b9d53716Cb1240FAa",
   WBNB: "0xae13d989daC2f0dEbFf460aC112a837C89BAa7cd",
   cUSDCMock: "0xbD875FBC6048461f703691793049Da082CeF9e78",
   USDCMock: "0xF468c93b4F9c5Fc72698d0674B7C5c61ceD124DC",
@@ -423,6 +423,13 @@ export const WRAPPER_REGISTRY_ABI = [
 ] as const;
 
 export const COMPLIANCE_ATTESTER_ABI = [
+  {
+    type: "function",
+    name: "MARKET",
+    stateMutability: "view",
+    inputs: [],
+    outputs: [{ name: "", type: "address" }],
+  },
   {
     type: "function",
     name: "proveBestExecution",

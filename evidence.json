@@ -153,7 +153,7 @@
     "kind": "live-disclosure",
     "chain": "bsc-testnet",
     "ref": "0x460373270cc4c3aa5406fedd6711461ce6798b48ad86b8d3547f2c38e77644dc",
-    "what": "Scenario D (Order #5 from Batch #3): live disclose(5, auditor) + BNB_ACL_HOST.persistAllowed checks (owner=true, auditor=true, stranger=false) + live EIP-712 userDecrypt matching identical 8 handles for owner (9,281 ms) & auditor (7,687 ms) proving +$9/BNB (+1.47%, 900 raw cUSDC) price improvement; stranger rejected by on-chain ACL pre-check (NotEntitledError)",
+    "what": "Scenario D (Order #5 from Batch #3): live disclose(5, auditor) + BNB_ACL_HOST.persistAllowed checks (owner=true, auditor=true, stranger=false) + live EIP-712 userDecrypt matching identical 8 handles for owner (9,281 ms) & auditor (7,687 ms) proving +$9/BNB (+1.47%, 900 raw cUSDC) price improvement; stranger rejected by SDK client-side ACL pre-check (BNB_ACL_HOST.persistAllowed == false -> NotEntitledError)",
     "at": "2026-12-19T11:01:22Z"
   },
   {
@@ -186,16 +186,16 @@
   {
     "kind": "deploy",
     "chain": "bsc-testnet",
-    "ref": "0xd17f737288ce099fcc7d3b6974b64368120bd98904ef66fb534c394d41d0b9e0",
-    "what": "Deployed zero-redeploy CallbookComplianceAttester plugin at 0xb4BC7d80c0E34eAF90e5FbD5743A02F3840412Ce (block 151457182, protocolId=10001, 5/5 Foundry ComplianceAttesterTest PASS, 0 fhevm-lint errors/warnings); Sourcify verified (exact_match)",
-    "at": "2026-12-30T07:55:29Z"
+    "ref": "0xe09132c959c72ed7bb5bff7fa912b3bee5999c1cbc25af711ed361b5506b0b40",
+    "what": "Deployed zero-redeploy CallbookComplianceAttester v2 plugin bound to immutable MARKET=0xD0D4DEa970Ff4a908A964d094aCf84D79840301E at 0xf8806a8F6fE0eA464FE9638b9d53716Cb1240FAa (block 151590056, protocolId=10001, 7/7 Foundry ComplianceAttesterTest PASS incl. spoofed-market InvalidMarket counterexample, 0 fhevm-lint errors/warnings); Sourcify verified (exact_match); supersedes legacy v1 0xb4BC7d80c0E34eAF90e5FbD5743A02F3840412Ce",
+    "at": "2026-12-31T00:35:40Z"
   },
   {
     "kind": "live-disclosure",
     "chain": "bsc-testnet",
-    "ref": "0xa9c8b924c8f61d4622ced454250c8c5bd0ab1f70a2614186192fa14a4ffa2ab6",
-    "what": "1-Bit Confidential Compliance Attestations on existing settled Order #5 via CallbookComplianceAttester (zero core redeploy): disclose(5, attester) 0x4b01...937d, proveBestExecution 0xa9c8...2ab6, proveFillAtLeast(50) 0xea1b...a3c9; zero-fund verifier (0x8B1C...86B5) user-decrypted both 1-bit ebool proofs == true in 10,946 ms while BNB_ACL_HOST.persistAllowed on raw order fill & limit remained strictly false; recorded in docs/live-v6-attester-proof-chain97.json",
-    "at": "2026-12-30T07:57:34Z"
+    "ref": "0x62e568e56bea0455b4ac5f0a3b6e6f7fe0f1ae9643382c6e3795783405753a52",
+    "what": "1-Bit Confidential Compliance Attestations on existing settled Order #5 via immutable-MARKET CallbookComplianceAttester v2 (0xf880...0FAa, zero core redeploy): disclose(5, attester) 0x2b3c...01c3, proveBestExecution 0x62e5...3a52, proveFillAtLeast(50) 0x00cb...25ae; zero-fund verifier (0x5Ac1...aFA6) user-decrypted both 1-bit ebool proofs == true in 6,528 ms while BNB_ACL_HOST.persistAllowed on raw order fill & limit remained strictly false; live Chain-97 eth_call fake-market attacks revert InvalidMarket (0x9db8d5b1); recorded in docs/live-v6-attester-proof-chain97.json",
+    "at": "2026-12-31T00:37:17Z"
   },
   {
     "kind": "live-settlement",
@@ -208,7 +208,7 @@
     "kind": "live-settlement",
     "chain": "bsc-testnet",
     "ref": "0x3d6b467eff7d77e7ffdcc882d3cec4de8eceac827b6709d3203ce8e2f211415d",
-    "what": "v6 CSPRNG Dynamic Demo-MM Live Proof (2 consecutive separate-test-wallet batches, 0/50 exact extractions in adversarial sim, 0 reused ciphertext handles across batches): Batch #20 Order #59 (175 lots @ $618 -> cleared $603, +$15/BNB = +2.43%, T=2,623, public interval width 2,622 lots) & Batch #22 Order #65 (230 lots @ $615 -> cleared $609, +$6/BNB = +0.98%, T=1,387, public interval width 2,499 lots, settle 0xc2ee...627a); recorded in docs/live-v6-dynamic-mm-proof-chain97.json",
+    "what": "v6 CSPRNG Dynamic Demo-MM Live Proof (2 consecutive separate-test-wallet batches, 0/50 exact extractions in offline Monte Carlo sim, 0 reused raw calldata input handles across 20 decoded Chain-97 counterparty inputs): Batch #20 Order #59 (175 lots @ $618 -> cleared $603, +$15/BNB = +2.43%, T=2,623, public interval [1, 2,523] width 2,522 lots assuming filled) & Batch #22 Order #65 (230 lots @ $615 -> cleared $609, +$6/BNB = +0.98%, T=1,387, public interval [1, 1,337] width 1,336 lots assuming filled, settle 0xc2ee...627a); recorded in docs/live-v6-dynamic-mm-proof-chain97.json",
     "at": "2026-12-30T08:16:57Z"
   }
 ]

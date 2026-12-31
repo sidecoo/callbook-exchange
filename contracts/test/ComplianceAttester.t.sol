@@ -2,21 +2,63 @@
 pragma solidity ^0.8.27;
 
 import {Base, State, Result} from "./Base.t.sol";
-import {CallbookComplianceAttester} from "../src/CallbookComplianceAttester.sol";
+import {CallbookComplianceAttester, ICallbookMarketRead} from "../src/CallbookComplianceAttester.sol";
 import {Receipt as Ticket} from "../src/Orders.sol";
 import {ebool, euint64, euint8} from "@fhevm/solidity/lib/FHE.sol";
 import {IACL} from "@fhevm/forge/interfaces/IACL.sol";
+
+/// @notice Malicious spoofed market that replays a victim's real ciphertext handles while
+///         forging `owner = attacker`, `claimed = true`, and a chosen clearing tick `k`.
+contract MockMaliciousMarket is ICallbookMarketRead {
+    ICallbookMarketRead public immutable realMarket;
+    uint256 public immutable victimOrderId;
+    address public immutable spoofedOwner;
+    uint8 public immutable spoofedK;
+
+    constructor(address realMarket_, uint256 victimOrderId_, address spoofedOwner_, uint8 spoofedK_) {
+        realMarket = ICallbookMarketRead(realMarket_);
+        victimOrderId = victimOrderId_;
+        spoofedOwner = spoofedOwner_;
+        spoofedK = spoofedK_;
+    }
+
+    function info(uint64)
+        external
+        pure
+        returns (State state, uint64 closeAt, uint64 source, bytes32 ladderId, uint8 phase, uint8 cursor)
+    {
+        return (State.SETTLED, 0, 0, bytes32(0), 5, 0);
+    }
+
+    function prices(uint64) external pure returns (uint64[] memory grid) {
+        grid = new uint64[](32);
+        for (uint8 i; i < 32; i++) {
+            grid[i] = 552 + uint64(i) * 3;
+        }
+    }
+
+    function result(uint64) external view returns (Result memory) {
+        return Result({ok: true, k: spoofedK, volume: 100, buyersRationed: false, priority: 0, level: 100});
+    }
+
+    function receipt(uint256) external view returns (Ticket memory r) {
+        r = realMarket.receipt(victimOrderId);
+        r.owner = spoofedOwner;
+        r.claimed = true;
+    }
+}
 
 contract ComplianceAttesterTest is Base {
     CallbookComplianceAttester internal attester;
 
     function setUp() public override {
         super.setUp();
-        attester = new CallbookComplianceAttester();
     }
 
     function _setupSettledBatch() internal returns (uint256 improvedBuyId, uint256 marginalBuyId, uint256 improvedSellId) {
         _deploy(32);
+        attester = new CallbookComplianceAttester(address(eng));
+        assertEq(attester.MARKET(), address(eng));
         address b1 = _user(1);
         address b2 = _user(2);
         address b3 = _user(3);
@@ -170,5 +212,43 @@ contract ComplianceAttesterTest is Base {
         vm.chainId(56);
         assertEq(attester.confidentialProtocolId(), 1);
         vm.chainId(31337);
+    }
+
+    function test_constructorRejectsInvalidMarket() public {
+        vm.expectRevert(CallbookComplianceAttester.InvalidMarket.selector);
+        new CallbookComplianceAttester(address(0));
+
+        vm.expectRevert(CallbookComplianceAttester.InvalidMarket.selector);
+        new CallbookComplianceAttester(_user(77));
+    }
+
+    function test_fakeMarketCannotProbeDisclosedVictimHandles() public {
+        (uint256 improvedBuyId,,) = _setupSettledBatch();
+        address victim = _user(1);
+        address attacker = _user(88);
+        address attackerVerifier = _user(89);
+
+        // Victim discloses their settled order to the bound attester
+        vm.prank(victim);
+        eng.disclose(improvedBuyId, address(attester));
+
+        // Attacker deploys a malicious market replaying victim's real fill & limit handles with owner=attacker
+        MockMaliciousMarket fakeMarket = new MockMaliciousMarket(address(eng), improvedBuyId, attacker, 10);
+
+        // Both attestation entrypoints MUST reject the untrusted market with InvalidMarket()
+        vm.startPrank(attacker);
+        vm.expectRevert(CallbookComplianceAttester.InvalidMarket.selector);
+        attester.proveBestExecution(address(fakeMarket), improvedBuyId, attackerVerifier);
+
+        vm.expectRevert(CallbookComplianceAttester.InvalidMarket.selector);
+        attester.proveFillAtLeast(address(fakeMarket), improvedBuyId, 77, attackerVerifier);
+        vm.stopPrank();
+
+        // Zero attestations were minted and attackerVerifier gained zero ACL access to victim handles
+        assertEq(attester.totalAttestations(), 0);
+        IACL acl = IACL(fhevm.protocol().acl);
+        Ticket memory r = eng.receipt(improvedBuyId);
+        assertFalse(acl.persistAllowed(euint64.unwrap(r.fill), attackerVerifier));
+        assertFalse(acl.persistAllowed(euint8.unwrap(r.limit), attackerVerifier));
     }
 }

@@ -275,14 +275,14 @@ export interface LiveChain97ProofBundle {
 }
 
 export const LIVE_CHAIN_97_PROOFS: LiveChain97ProofBundle = {
-  generatedAt: "2026-12-30T08:16:57.928Z",
+  generatedAt: "2026-12-31T00:37:17.387Z",
   chainId: 97,
   marketAddress: "0xD0D4DEa970Ff4a908A964d094aCf84D79840301E",
   cwBnbAddress: "0xA4F5dD56813f1AC0d1382cFBB8f298714e2031D4",
   cUsdcAddress: "0xbD875FBC6048461f703691793049Da082CeF9e78",
   aclHostAddress: "0x9Adac873Ae2f737AF011f0778305Cff0B220ac36",
   wrapperRegistryAddress: "0x84c5B9669b1BA109D31096c64AFEF1473Ac4Db43",
-  attesterAddress: "0xb4BC7d80c0E34eAF90e5FbD5743A02F3840412Ce",
+  attesterAddress: "0xf8806a8F6fE0eA464FE9638b9d53716Cb1240FAa",
   relayerUrl: "https://relayer.testnet.zama.org",
   latestLadderCenterUsd: 606,
   totalDisclosedDemoOrders: 68,
@@ -973,9 +973,9 @@ export const LIVE_CHAIN_97_PROOFS: LiveChain97ProofBundle = {
     auditorDecryptMs: 7687,
     strangerRejection: {
       mechanism:
-        "On-chain BNB_ACL_HOST.persistAllowed() returned false; rejected by @zama-fhe/sdk pre-check before KMS request",
+        "On-chain BNB_ACL_HOST.persistAllowed() returned false; rejected by @zama-fhe/sdk client-side ACL pre-check before KMS request",
       error:
-        "NotEntitledError: Account 0x10C25228C0c1985D7cCAfd316AAacc709265D9FA is not entitled to decrypt encrypted value 0x08d993163bb6d516b97db6d4ae966361be3d10da76ff00000000000000610500 on contract 0xD0D4DEa970Ff4a908A964d094aCf84D79840301E.",
+        "Client SDK NotEntitledError (BNB_ACL_HOST.persistAllowed == false): Account 0x10C25228C0c1985D7cCAfd316AAacc709265D9FA is not entitled to decrypt encrypted value 0x08d993163bb6d516b97db6d4ae966361be3d10da76ff00000000000000610500 on contract 0xD0D4DEa970Ff4a908A964d094aCf84D79840301E.",
     },
     priceImprovement: {
       limitPriceUsd: 612,
@@ -1004,28 +1004,28 @@ export const LIVE_CHAIN_97_PROOFS: LiveChain97ProofBundle = {
     isHandleDelegatedAfterRevoke: false,
   },
   complianceAttester: {
-    attesterAddress: "0xb4BC7d80c0E34eAF90e5FbD5743A02F3840412Ce",
+    attesterAddress: "0xf8806a8F6fE0eA464FE9638b9d53716Cb1240FAa",
     orderId: 5,
     batchId: 3,
     clearingPriceUsd: 603,
     owner: "0x534DCb2C226949B4E97b2e89de4cF26CB30581a1",
-    verifier: "0x8B1C86dcf0a40fa2C5e968EbdA04c0279A6a86B5",
+    verifier: "0x5Ac19BEb5Ec23Aa3D02c1cdd940146827245aFA6",
     stranger: "0x10C25228C0c1985D7cCAfd316AAacc709265D9FA",
-    discloseTx: "0x4b012ff6b8d15502eddc348e9c2b6570bac816a24a7a54dab88d5a79301e937d",
-    verifierDecryptMs: 10946,
+    discloseTx: "0x2b3ca36bca857a2adcdc6133578837008d229d3baf71a6ed024cd3e680b001c3",
+    verifierDecryptMs: 6528,
     bestExecution: {
-      attestationId: "0x8ac204c651618aab16c55aa59d6551ac462989e553bbaf8d210b7a09703a9347",
-      txHash: "0xa9c8b924c8f61d4622ced454250c8c5bd0ab1f70a2614186192fa14a4ffa2ab6",
-      blockNumber: 151457214,
-      passedHandle: "0x6d765f07876d635c4e5d7c4265a66f53b405fba451ff00000000000000610000",
+      attestationId: "0x184875a82ea3744e826ff303c6fabbbaa42ff470d157845ae329f37bdcefb36c",
+      txHash: "0x62e568e56bea0455b4ac5f0a3b6e6f7fe0f1ae9643382c6e3795783405753a52",
+      blockNumber: 151590254,
+      passedHandle: "0x076cc18efe0081af6271dad0fa2021640b181e6391ff00000000000000610000",
       verifierDecrypted: true,
     },
     fillAtLeast50: {
-      attestationId: "0x45e566b595ff7efeb2c3cf8ce7ff35e9a9b3ea0d0ff3218c0a2771a3aaa91710",
-      txHash: "0xea1b6af52118d0fbebc5431b2c3741671d3abf41491297aa40d1fc36597fa3c9",
-      blockNumber: 151457218,
+      attestationId: "0x56fb8f84fd0e21ddf49fc762d92cdeabfb5e7b9fa8a802a2b928d5a9ca8133e1",
+      txHash: "0x00cbe97fd951ca0b574f7aabc8cbd4b1aa4916292982ac7565bf3e8d747f25ae",
+      blockNumber: 151590258,
       minLots: 50,
-      passedHandle: "0x346a298216b55340d71e06eb483abd6810f060f111ff00000000000000610000",
+      passedHandle: "0x0a0c8d27ff37f808096c90ac5fdec7a04e5b73b536ff00000000000000610000",
       verifierDecrypted: true,
     },
     aclIsolation: {
@@ -1155,8 +1155,8 @@ export const LIVE_CHAIN_97_PROOFS: LiveChain97ProofBundle = {
         },
         publicAttackerBounds: {
           minFeasibleLots: 1,
-          maxFeasibleLots: 2623,
-          intervalWidthLots: 2622,
+          maxFeasibleLots: 2523,
+          intervalWidthLots: 2522,
           exactExtractionPossible: false,
         },
       },
@@ -1200,8 +1200,8 @@ export const LIVE_CHAIN_97_PROOFS: LiveChain97ProofBundle = {
         },
         publicAttackerBounds: {
           minFeasibleLots: 1,
-          maxFeasibleLots: 2500,
-          intervalWidthLots: 2499,
+          maxFeasibleLots: 1337,
+          intervalWidthLots: 1336,
           exactExtractionPossible: false,
         },
       },
