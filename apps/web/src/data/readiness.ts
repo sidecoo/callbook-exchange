@@ -8,23 +8,23 @@ export const MAINNET_READINESS_MATRIX: readonly ReadinessRow[] = [
   {
     area: "Governance & Immutability",
     verified:
-      "Admin-free, non-upgradeable contracts: TwoSidedMarket (EIP-1167 clone), MarketFactory, Clearing, Orders, and ConfidentialWBNB have zero owner, zero pause switch, and zero upgrade path.",
+      "Admin-free, non-upgradeable contracts: TwoSidedMarket (EIP-1167 clone), MarketFactory, Clearing, Orders, ConfidentialWBNB, and CallbookComplianceAttester v2 have zero owner, zero pause switch, and zero upgrade path (6/6 dual-verified on Sourcify + BscScan Testnet).",
     mainnetPrerequisite:
-      "Zama FHEVM protocol live on BSC Mainnet (chain 56): ZamaConfig already embeds chain 56 addresses, but live BSC Mainnet coprocessor, KMS, and relayer activation is scheduled externally by Zama (target 2027 Q1).",
+      "Zama BSC Mainnet (Chain 56) Relayer access: Live Chain-56 host contracts are ALREADY deployed (ACL v0.5.0, FHEVMExecutor v0.6.0, KMSVerifier v0.4.0 7/13 quorum, HCULimit v0.5.0 20M/5M, InputVerifier v0.2.0) and fork-verified via DeployBscMainnet.s.sol; however, Zama has not publicly announced BSC Mainnet Relayer access (relayer.mainnet.zama.org returns HTTP 403 without an API key; onboarding requested via developer@zama.org).",
   },
   {
     area: "Multi-Chain & HCU Envelope",
     verified:
-      "ZamaMultiChainConfig verified (protocolId 10001 on chain 97, 1 on chain 56). All production calls measured <= 14.71M HCU and <= 3.68M depth on the local FHEVM meter and execute live within Chain 97's 20M HCU / 5M depth caps.",
+      "ZamaMultiChainConfig verified live on Chain 97 (protocolId 10001) and Chain-56 fork (protocolId 1; DeployBscMainnet.s.sol + depositAndWrap 0.0001 BNB succeeded). Chain-56 HCULimit v0.5.0 enforces 20M HCU/tx and 5M depth/tx — identical to Chain 97 — keeping every production call (<= 14.71M HCU / <= 3.68M depth) safely inside mainnet caps.",
     mainnetPrerequisite:
-      "Mainnet HCULimit parameters: Chain 97 currently enforces no per-block HCU cap. Mainnet may introduce per-block ceilings or tighter per-tx limits that must be re-verified on chain 56.",
+      "Post-launch HCULimit governance monitoring: Chain 56 currently sets globalHCUCapPerBlock to type(uint48).max (unbounded per-block). If Zama later tightens per-block HCU caps, our keeper's HCUBlockLimitExceeded deferral handles retries cleanly.",
   },
   {
     area: "Confidential Token Wrappers",
     verified:
-      "Unmodified OpenZeppelin ERC7984ERC20Wrapper v0.5.3 compiles under @fhevm/solidity 0.14.9, wraps 18-decimal WBNB (rate 10^12, decimals 6), and integrates with live chain 97 WBNB and cUSDCMock.",
+      "Unmodified OpenZeppelin ERC7984ERC20Wrapper v0.5.3 compiles under @fhevm/solidity 0.14.9, wraps 18-decimal BSC WBNB (rate 10^12, decimals 6), passes Chain-97 live execution AND Chain-56 fork depositAndWrap(0.0001 BNB) against official Mainnet WBNB (0xbb4C...095c) + live Zama Chain-56 ACL.",
     mainnetPrerequisite:
-      "Official mainnet confidential quote token: Testnet uses Zama cUSDCMock (0xbD87...9e78). Mainnet requires official Zama/issuer-backed cUSDT or cUSDC wrappers with verified maxTotalSupply() and non-rebasing exact transfers.",
+      "Official mainnet confidential quote token: Testnet uses Zama cUSDCMock (0xbD87...9e78). Mainnet requires official Zama/issuer-backed cUSDT or cUSDC wrappers (or an audited OZ ERC7984ERC20Wrapper over BSC USDT/USDC) passed as QUOTE_TOKEN to DeployBscMainnet.s.sol.",
   },
   {
     area: "Correctness & Security",
@@ -72,8 +72,12 @@ export const NETWORK_ADDRESSES: readonly NetworkAddressRow[] = [
   { network: "BSC Testnet (97)", asset: "Zama BNB_KMS_VERIFIER", address: "0x1F7CAD0c05fDED5F988683AdfDB4F242b310cdcB", status: "Live" },
   { network: "BSC Testnet (97)", asset: "Zama BNB_HCU_LIMIT", address: "0x7bDfa66E82659de3e47C6bc69E97B82f7142441E", status: "Live (20M HCU / 5M depth verified)" },
   { network: "BSC Testnet (97)", asset: "Zama ConfidentialTokenWrappersRegistry", address: "0x84c5B9669b1BA109D31096c64AFEF1473Ac4Db43", status: "Live (cUSDCMock = true; cWBNB self-deployed OZ v0.5.3)" },
-  { network: "BSC Mainnet (56)", asset: "Official WBNB", address: "0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c", status: "Live on BSC Mainnet" },
-  { network: "BSC Mainnet (56)", asset: "Official cUSDT / cUSDC", address: "Pending Zama BSC Mainnet launch", status: "Mainnet prerequisite" },
+  { network: "BSC Mainnet (56)", asset: "Official WBNB", address: "0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c", status: "Live on BSC Mainnet (fork-verified with ConfidentialWBNB depositAndWrap)" },
+  { network: "BSC Mainnet (56)", asset: "Zama Mainnet ACL (v0.5.0)", address: "0xf54F39596A0CADd7b6f3611053e710CC334f5bc9", status: "Live on Chain 56 (paused=false · fork-verified)" },
+  { network: "BSC Mainnet (56)", asset: "Zama Mainnet FHEVMExecutor (v0.6.0)", address: "0x2bD8708Aab9DE5D65f52E351893878e4D6a0db25", status: "Live on Chain 56 (fork-verified)" },
+  { network: "BSC Mainnet (56)", asset: "Zama Mainnet KMSVerifier (v0.4.0)", address: "0x38956e8Cf7Fd93C1EC70740b14Ba81CB75cFa06F", status: "Live on Chain 56 (7/13 KMS quorum verified)" },
+  { network: "BSC Mainnet (56)", asset: "Zama Mainnet HCULimit (v0.5.0)", address: "0x583C297C7A03F2Ed75fA66116CE4765CCe5A4A27", status: "Live on Chain 56 (20M HCU/tx · 5M depth/tx)" },
+  { network: "BSC Mainnet (56)", asset: "Official cUSDT / cUSDC & Mainnet Relayer API Key", address: "Pending Zama BSC Mainnet public announcement", status: "Relayer API key requested via developer@zama.org" },
 ] as const;
 
 /**

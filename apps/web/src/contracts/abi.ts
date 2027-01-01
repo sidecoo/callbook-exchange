@@ -37,13 +37,27 @@ export const CHAIN_97_ADDRESSES = {
   BNB_HCU_LIMIT: "0x7bDfa66E82659de3e47C6bc69E97B82f7142441E",
   ConfidentialTokenWrappersRegistry: "0x84c5B9669b1BA109D31096c64AFEF1473Ac4Db43",
   GUEST_FAUCET_URL: "https://callbook-faucet.sidecoo.com",
-  RPC_URL: "https://data-seed-prebsc-1-s1.bnbchain.org:8545",
-  FALLBACK_RPC_URL: "https://bsc-testnet-rpc.publicnode.com",
+  MULTICALL3: "0xcA11bde05977b3631167028862bE2a173976CA11",
+  RPC_URL: "https://bsc-testnet.bnbchain.org",
+  FALLBACK_RPC_URL: "https://data-seed-prebsc-1-s1.bnbchain.org:8545",
   EXPLORER_URL: "https://testnet.bscscan.com",
 } as const;
 
+export const CHAIN_97_RPC_ROTATION = [
+  "https://bsc-testnet.bnbchain.org",
+  "https://data-seed-prebsc-1-s1.bnbchain.org:8545",
+  "https://data-seed-prebsc-2-s1.bnbchain.org:8545",
+  "https://bsc-testnet-rpc.publicnode.com",
+] as const;
+
 export const CHAIN_56_ADDRESSES = {
   WBNB: "0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c",
+  USDT: "0x55d398326f99059fF775485246999027B3197955",
+  ZAMA_ACL: "0xf54F39596A0CADd7b6f3611053e710CC334f5bc9",
+  ZAMA_FHEVM_EXECUTOR: "0x2bD8708Aab9DE5D65f52E351893878e4D6a0db25",
+  ZAMA_KMS_VERIFIER: "0x38956e8Cf7Fd93C1EC70740b14Ba81CB75cFa06F",
+  ZAMA_HCU_LIMIT: "0x583C297C7A03F2Ed75fA66116CE4765CCe5A4A27",
+  ZAMA_INPUT_VERIFIER: "0x0F2F81FCE830d920B83fF67BA0b3CB2F1eD05104",
   EXPLORER_URL: "https://bscscan.com",
 } as const;
 

@@ -22,13 +22,23 @@ const REPO_ROOT = path.resolve(__dirname, "..");
 
 const RPC_URLS = [
   process.env.BSC_TESTNET_RPC_URL,
+  "https://bsc-testnet.bnbchain.org",
   "https://data-seed-prebsc-1-s1.bnbchain.org:8545",
   "https://data-seed-prebsc-2-s1.bnbchain.org:8545",
   "https://bsc-testnet-rpc.publicnode.com",
 ].filter(Boolean);
 
 const RELAYER_URL = (process.env.ZAMA_RELAYER_URL || "https://relayer.testnet.zama.org").replace(/\/$/, "");
+const FAUCET_HEALTH_URL = (process.env.GUEST_FAUCET_HEALTH_URL || "https://callbook-faucet.sidecoo.com/health").trim();
 const KEEPER_HEALTH_URL = process.env.KEEPER_HEALTH_URL?.trim() || "";
+
+// Reserve alert thresholds (overrideable via env; fail-closed on critical depletion)
+const FAUCET_WARN_TBNB = Number(process.env.FAUCET_WARN_TBNB || "0.05");
+const FAUCET_FAIL_TBNB = Number(process.env.FAUCET_FAIL_TBNB || "0.015");
+const KEEPER_WARN_TBNB = Number(process.env.KEEPER_WARN_TBNB || "0.02");
+const KEEPER_FAIL_TBNB = Number(process.env.KEEPER_FAIL_TBNB || "0.005");
+const MM_WARN_TBNB = Number(process.env.MM_WARN_TBNB || "0.005");
+const MM_FAIL_TBNB = Number(process.env.MM_FAIL_TBNB || "0.0015");
 
 const ADDR = {
   TwoSidedMarket: "0xD0D4DEa970Ff4a908A964d094aCf84D79840301E",
@@ -42,7 +52,16 @@ const ADDR = {
   BNB_ACL_HOST: "0x9Adac873Ae2f737AF011f0778305Cff0B220ac36",
   BNB_KMS_VERIFIER: "0x1F7CAD0c05fDED5F988683AdfDB4F242b310cdcB",
   WrapperRegistry: "0x84c5B9669b1BA109D31096c64AFEF1473Ac4Db43",
+  GuestFaucet: "0xdC4C1cCafD7B9bb3d677749a9D32a2DF8850c147",
   KeeperWallet: "0xDb3908dc34a6922300076C40511F9321aB883D57",
+  DemoMmWallets: [
+    { label: "callbook-mm-1 (buyer-1)", address: "0x534DCb2C226949B4E97b2e89de4cF26CB30581a1" },
+    { label: "callbook-mm-2 (buyer-2)", address: "0x665f574c0FdcdF76095fA80184E68AbEc2cf6ed0" },
+    { label: "callbook-mm-3 (buyer-3)", address: "0x2036d71836c517C7Ad9E37EBDFdd0252093a905D" },
+    { label: "callbook-mm-4 (seller-1)", address: "0xfEef636626cB6446d4a158aDD3F938bA61Ae6F80" },
+    { label: "callbook-mm-5 (seller-2)", address: "0x8145d89A6bae021D746676c8a91717F880164671" },
+    { label: "callbook-mm-6 (seller-3)", address: "0xDFCE3eE19AF68F928277E9322A9b360A621bA663" },
+  ],
   Order5Owner: "0x534DCb2C226949B4E97b2e89de4cF26CB30581a1",
   Order5Auditor: "0x9bF4dFD9e838490901dC9c74ACD3e66b8955Ef29",
   Order5Verifier: "0x5Ac19BEb5Ec23Aa3D02c1cdd940146827245aFA6",
@@ -147,6 +166,12 @@ async function ethCall(to, data) {
 }
 
 const results = [];
+const warnings = [];
+function warn(name, detail) {
+  warnings.push({ name, detail });
+  console.warn(`  [WARN] ${name} — ${detail}`);
+}
+
 async function check(name, fn) {
   const t0 = Date.now();
   try {
@@ -362,23 +387,83 @@ async function main() {
     return `cUSDCMock verified = ${valid}`;
   });
 
-  // 7. Live Autonomous Keeper On-Chain Evidence (+ Optional KEEPER_HEALTH_URL)
+  // 7. Live Autonomous Keeper, Guest Faucet & Demo-MM Gas Reserves (Threshold Alerts)
   await check("Autonomous Keeper Chain-97 settlement & gas reserve", async () => {
     const [balHex, settleRcpt] = await Promise.all([
       rpcCall("eth_getBalance", [ADDR.KeeperWallet, "latest"]),
       rpcCall("eth_getTransactionReceipt", ["0xc94acaea8e0317dae4758dc8e6741ce1f64d5a54781a7ea979832873e28fad5a"], { requireNonNull: true }),
     ]);
     const balWei = BigInt(balHex);
-    if (balWei === 0n) throw new Error("Keeper wallet balance is 0 tBNB");
+    const balBnbNum = Number(balWei) / 1e18;
+    if (balBnbNum < KEEPER_FAIL_TBNB) {
+      throw new Error(`Keeper wallet ${ADDR.KeeperWallet} critically low: ${balBnbNum.toFixed(6)} tBNB (< ${KEEPER_FAIL_TBNB} fail threshold)`);
+    }
+    if (balBnbNum < KEEPER_WARN_TBNB) {
+      warn("Keeper gas reserve", `${balBnbNum.toFixed(6)} tBNB (< ${KEEPER_WARN_TBNB} warn threshold — top up ${ADDR.KeeperWallet})`);
+    }
     if (settleRcpt?.status !== "0x1") throw new Error("Batch #11 keeper settle receipt missing");
-    const balBnb = (Number(balWei / 10n ** 12n) / 1e6).toFixed(4);
     let extra = "";
     if (KEEPER_HEALTH_URL) {
       const healthRes = await fetch(KEEPER_HEALTH_URL, { signal: AbortSignal.timeout(8_000) });
       if (!healthRes.ok) throw new Error(`KEEPER_HEALTH_URL returned HTTP ${healthRes.status}`);
       extra = `, health HTTP ${healthRes.status}`;
     }
-    return `keeper=${ADDR.KeeperWallet.slice(0, 10)}..., balance=${balBnb} tBNB, Batch#11 settle=0x1${extra}`;
+    return `keeper=${ADDR.KeeperWallet.slice(0, 10)}..., balance=${balBnbNum.toFixed(4)} tBNB (warn<${KEEPER_WARN_TBNB}, fail<${KEEPER_FAIL_TBNB}), Batch#11 settle=0x1${extra}`;
+  });
+
+  await check("Guest Faucet (callbook-guest) reserve & HTTP /health threshold gate", async () => {
+    const balHex = await rpcCall("eth_getBalance", [ADDR.GuestFaucet, "latest"]);
+    const balTbnb = Number(BigInt(balHex)) / 1e18;
+    const estDrips = Math.floor(balTbnb / 0.002);
+    let workerStatus = "worker-skipped";
+    if (FAUCET_HEALTH_URL) {
+      const res = await fetch(FAUCET_HEALTH_URL, { signal: AbortSignal.timeout(10_000) });
+      if (!res.ok) throw new Error(`Guest faucet worker /health returned HTTP ${res.status}`);
+      const h = await res.json();
+      if (!h.ok || !h.available) {
+        throw new Error(`Guest faucet worker reports unavailable: ${JSON.stringify(h)}`);
+      }
+      workerStatus = `worker HTTP ${res.status} available=${h.available} drip=${h.dripAmountTbnb} tBNB`;
+    }
+    if (balTbnb < FAUCET_FAIL_TBNB) {
+      throw new Error(
+        `Guest faucet ${ADDR.GuestFaucet} critically low: ${balTbnb.toFixed(6)} tBNB (~${estDrips} drips left; < ${FAUCET_FAIL_TBNB} tBNB fail threshold)`
+      );
+    }
+    let levelTag = "OK";
+    if (balTbnb < FAUCET_WARN_TBNB) {
+      levelTag = "LOW-WARN";
+      warn(
+        "Guest faucet reserve low",
+        `callbook-guest ${ADDR.GuestFaucet} holds ${balTbnb.toFixed(6)} tBNB (~${estDrips} drips left; < ${FAUCET_WARN_TBNB} tBNB warn threshold — top up recommended)`
+      );
+    }
+    return `faucet=${ADDR.GuestFaucet.slice(0, 10)}..., balance=${balTbnb.toFixed(6)} tBNB (~${estDrips} drips, ${levelTag}, warn<${FAUCET_WARN_TBNB}, fail<${FAUCET_FAIL_TBNB}), ${workerStatus}`;
+  });
+
+  await check("Demo-MM 6-wallet gas reserves (callbook-mm-1..6)", async () => {
+    const balances = await Promise.all(
+      ADDR.DemoMmWallets.map(async (w) => {
+        const hex = await rpcCall("eth_getBalance", [w.address, "latest"]);
+        return { ...w, tbnb: Number(BigInt(hex)) / 1e18 };
+      })
+    );
+    const failedWallets = balances.filter((b) => b.tbnb < MM_FAIL_TBNB);
+    if (failedWallets.length > 0) {
+      throw new Error(
+        `Demo-MM wallet(s) below ${MM_FAIL_TBNB} tBNB fail threshold: ${failedWallets.map((w) => `${w.label}=${w.tbnb.toFixed(6)}`).join(", ")}`
+      );
+    }
+    const warnWallets = balances.filter((b) => b.tbnb < MM_WARN_TBNB);
+    if (warnWallets.length > 0) {
+      warn(
+        "Demo-MM gas reserve low",
+        `Wallet(s) below ${MM_WARN_TBNB} tBNB: ${warnWallets.map((w) => `${w.label}=${w.tbnb.toFixed(6)}`).join(", ")}`
+      );
+    }
+    const minBal = Math.min(...balances.map((b) => b.tbnb));
+    const maxBal = Math.max(...balances.map((b) => b.tbnb));
+    return `6/6 wallets funded (range ${minBal.toFixed(4)}–${maxBal.toFixed(4)} tBNB, warn<${MM_WARN_TBNB}, fail<${MM_FAIL_TBNB})`;
   });
 
   // 8. Sourcify 6/6 Verified Contracts Check (5 Core + CallbookComplianceAttester Plugin)
@@ -463,7 +548,13 @@ async function main() {
   const passed = results.filter((r) => r.pass).length;
   const failed = results.length - passed;
   const totalSec = ((Date.now() - startedAt) / 1000).toFixed(1);
-  console.log(`\nSummary: ${passed}/${results.length} PASS, ${failed} FAIL (${totalSec}s)`);
+  console.log(`\nSummary: ${passed}/${results.length} PASS, ${failed} FAIL, ${warnings.length} WARN (${totalSec}s)`);
+  if (warnings.length > 0) {
+    console.warn("Active reserve warnings:");
+    for (const w of warnings) {
+      console.warn(`  - ${w.name}: ${w.detail}`);
+    }
+  }
   if (failed > 0) {
     process.exitCode = 1;
   }

@@ -17,6 +17,7 @@ interface Env {
   DRIP_AMOUNT_WEI?: string;
   MIN_RECIPIENT_BALANCE_WEI?: string;
   MIN_FAUCET_RESERVE_WEI?: string;
+  WARN_FAUCET_RESERVE_WEI?: string;
   MAX_IP_DRIPS_PER_HOUR?: string;
   PRIMARY_RPC_URL?: string;
   FALLBACK_RPC_URL?: string;
@@ -59,9 +60,10 @@ function makeClients(env: Env) {
   const pk = (rawPk.startsWith("0x") ? rawPk : `0x${rawPk}`) as Hex;
   const account = privateKeyToAccount(pk);
   const transport = fallback([
-    http(env.PRIMARY_RPC_URL || "https://data-seed-prebsc-1-s1.bnbchain.org:8545", { timeout: 12_000, retryCount: 1 }),
-    http(env.FALLBACK_RPC_URL || "https://bsc-testnet-rpc.publicnode.com", { timeout: 12_000, retryCount: 1 }),
+    http(env.PRIMARY_RPC_URL || "https://bsc-testnet.bnbchain.org", { timeout: 12_000, retryCount: 1 }),
+    http("https://data-seed-prebsc-1-s1.bnbchain.org:8545", { timeout: 12_000, retryCount: 1 }),
     http("https://data-seed-prebsc-2-s1.bnbchain.org:8545", { timeout: 12_000, retryCount: 1 }),
+    http(env.FALLBACK_RPC_URL || "https://bsc-testnet-rpc.publicnode.com", { timeout: 12_000, retryCount: 1 }),
   ]);
   const publicClient = createPublicClient({ chain: bscTestnet, transport });
   const walletClient = createWalletClient({ account, chain: bscTestnet, transport });
@@ -94,9 +96,10 @@ export default {
     }
 
     const url = new URL(request.url);
-    const dripWei = BigInt(env.DRIP_AMOUNT_WEI || "2000000000000000");
+    const dripWei = BigInt(env.DRIP_AMOUNT_WEI || "2000000000000000"); // 0.002 tBNB (covers guest Buy or Sell + gas)
     const minRecipientWei = BigInt(env.MIN_RECIPIENT_BALANCE_WEI || "1500000000000000");
     const minReserveWei = BigInt(env.MIN_FAUCET_RESERVE_WEI || "2500000000000000");
+    const warnReserveWei = BigInt(env.WARN_FAUCET_RESERVE_WEI || "50000000000000000"); // 0.05 tBNB
     const maxIpPerHour = Number(env.MAX_IP_DRIPS_PER_HOUR || "4");
 
     if (request.method === "GET" && (url.pathname === "/health" || url.pathname === "/")) {
@@ -104,6 +107,8 @@ export default {
         const { account, publicClient } = makeClients(env);
         const bal = await publicClient.getBalance({ address: account.address });
         const available = bal >= minReserveWei;
+        const lowReserveWarning = bal < warnReserveWei;
+        const estimatedDripsRemaining = dripWei > 0n ? Number(bal / dripWei) : 0;
         return jsonResponse(request, env, {
           ok: true,
           service: "callbook-guest-faucet",
@@ -111,6 +116,8 @@ export default {
           faucetAddress: account.address,
           balanceTbnb: Number(formatEther(bal)).toFixed(6),
           dripAmountTbnb: formatEther(dripWei),
+          estimatedDripsRemaining,
+          lowReserveWarning,
           available,
           maxIpDripsPerHour: maxIpPerHour,
         });

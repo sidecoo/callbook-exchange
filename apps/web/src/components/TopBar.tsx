@@ -52,7 +52,7 @@ export function TopBar({
           ? "Warming @zama-fhe/sdk Worker..."
           : liveFheSdkStatus === "error"
             ? "Live FHE SDK: Init Failed"
-            : "Live FHE SDK: Not Initialized";
+            : "Live FHE SDK: Warming up";
 
   return (
     <header className="topbar">

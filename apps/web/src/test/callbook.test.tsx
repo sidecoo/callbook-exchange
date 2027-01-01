@@ -61,8 +61,11 @@ import {
   buildGrantViewerAccessTx,
   buildRevokeDelegationTx,
   buildSubmitOrderTx,
+  clearRpcAndReadCaches,
+  selectHealthyBscTestnetRpc,
   sendPreparedTransaction,
 } from "../lib/wallet";
+import { buildQrSvgData, generateQrMatrix } from "../lib/qrSvg";
 
 const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
 const WEB_ROOT = path.resolve(THIS_DIR, "../..");
@@ -542,7 +545,7 @@ describe("Repo Artifacts, Copy Hygiene & End-to-End 4-Tab v6 UI Rendering", () =
     expect(screen.getByText("32-Level Price Ladder")).toBeInTheDocument();
     expect(screen.getByDisplayValue(CHAIN_97_ADDRESSES.TwoSidedMarket)).toBeInTheDocument();
     expect(screen.getByDisplayValue(CHAIN_97_ADDRESSES.ConfidentialWBNB)).toBeInTheDocument();
-    expect(screen.getByText("Live FHE SDK: Not Initialized")).toBeInTheDocument();
+    expect(screen.getByText("Live FHE SDK: Warming up")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Initialize @zama-fhe\/sdk \(Chain 97\)/i })).toBeInTheDocument();
     const submitBtn = screen.getByRole("button", { name: /Live Submit Disabled/i });
     expect(submitBtn).toBeDisabled();
@@ -915,8 +918,9 @@ describe("v5/v6 Honest Attribution, Crack This Order Challenge, 8-Probe ACL & SE
       screen.getByRole("button", { name: /Try to Break Into Order #5 \(Live Zama ACL \+ Relayer Probe\)/i })
     );
 
-    expect(await screen.findByText(/not_allowed_on_host_acl/i)).toBeInTheDocument();
-    expect(screen.getByText(/HTTP 400/i)).toBeInTheDocument();
+    expect(await screen.findByText(/ATTACK REFUSED LIVE/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/not_allowed_on_host_acl/i).length).toBeGreaterThanOrEqual(2);
+    expect(screen.getAllByText(/HTTP 400/i).length).toBeGreaterThanOrEqual(2);
     expect(screen.getAllByText(/false \(DENIED\)/i)).toHaveLength(3);
     expect(screen.getByText(/IMMUTABLE MATCH/i)).toBeInTheDocument();
     expect(screen.getByText(/true \(ALLOWED\)/i)).toBeInTheDocument();
@@ -942,5 +946,108 @@ describe("v5/v6 Honest Attribution, Crack This Order Challenge, 8-Probe ACL & SE
     expect(forensicDoc).toContain("not_allowed_on_host_acl");
     expect(forensicDoc).toContain("10901");
     expect(forensicDoc).toContain("0xf8806a8F6fE0eA464FE9638b9d53716Cb1240FAa");
+  });
+});
+
+describe("V7 Free Wave + Chain-56 Readiness (Multi-RPC, Break-In 2.0, Guest Sell, Offline QR, Chain-56 Fork)", () => {
+  it("rotates past AdGuard/HTML-blocked RPCs and selects the first healthy Chain-97 JSON-RPC endpoint", async () => {
+    clearRpcAndReadCaches();
+    const seenUrls: string[] = [];
+    const mockFetch = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      seenUrls.push(url);
+      if (url.includes("bsc-testnet.bnbchain.org")) {
+        return new Response("<html>Blocked by DNS filter</html>", { status: 200 });
+      }
+      if (url.includes("prebsc-1")) {
+        return new Response("Service Unavailable", { status: 503 });
+      }
+      return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: "0x61" }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    });
+
+    const chosen = await selectHealthyBscTestnetRpc(undefined, mockFetch as unknown as typeof fetch);
+    expect(seenUrls[0]).toBe("https://bsc-testnet.bnbchain.org");
+    expect(chosen).toBe("https://data-seed-prebsc-2-s1.bnbchain.org:8545");
+    clearRpcAndReadCaches();
+  });
+
+  it("supports Guest Sell (submitSell) tick auto-align, quantity cap, local Sell FHE encryption, and Offline SVG QR Invite", async () => {
+    const fakeSession: BrowserFheSession = {
+      sdkVersion: "@zama-fhe/sdk@3.9.2",
+      chainId: 97,
+      relayerUrl: "https://relayer.testnet.zama.org",
+      signerAddress: null,
+      initMs: 280,
+      usedCachedKey: true,
+      encryptOrder: vi.fn(async ({ lots, limitLevel }) => ({
+        encryptedQuantity: `0x${String(lots).padStart(64, "c")}` as `0x${string}`,
+        encryptedLimit: `0x${String(limitLevel).padStart(64, "d")}` as `0x${string}`,
+        inputProof: `0x${"ef".repeat(260)}` as `0x${string}`,
+        encryptMs: 710,
+      })),
+      publicDecrypt: vi.fn(),
+      userDecryptHandles: vi.fn(),
+      clearPermits: vi.fn(async () => undefined),
+      dispose: vi.fn(),
+    };
+
+    render(
+      <GuestTradeSandbox
+        fheSession={fakeSession}
+        liveFheSdkStatus="ready"
+        fhePreloaded={true}
+        onEnsureFheSession={async () => fakeSession}
+        onJumpToCrackIt={() => {}}
+        onJumpToProofs={() => {}}
+      />,
+    );
+
+    // Above-the-fold Break-In 2.0 badge & honest Modeled Benchmark label
+    expect(screen.getByText(/888 sealed values · 0 opened/i)).toBeInTheDocument();
+    expect(screen.getByText(/78\/78 public control fields verified/i)).toBeInTheDocument();
+    expect(screen.getByText(/Modeled Benchmark \(Simulated, Not Live Trades\)/i)).toBeInTheDocument();
+
+    // Switch Guest Sandbox to Sell cWBNB -> limit auto-aligns to tick 15 & encrypts 484 B submitSell calldata
+    const limitSelect = screen.getByLabelText(/Guest order limit price/i) as HTMLSelectElement;
+    expect(limitSelect.value).toBe("20");
+    fireEvent.click(screen.getByRole("button", { name: /Guest Sell cWBNB/i }));
+    expect(limitSelect.value).toBe("15");
+
+    fireEvent.click(screen.getByRole("button", { name: /Encrypt Sample Only/i }));
+    expect(await screen.findByText(/Encoded Calldata \(SELL\)/i)).toBeInTheDocument();
+    expect(screen.getByText("484 B")).toBeInTheDocument();
+
+    // Open shareable Batch Invite Link + Offline SVG QR panel
+    fireEvent.click(screen.getByRole("button", { name: /Invite Trader \(Link \+ QR\)/i }));
+    const inviteInput = screen.getByLabelText(/Shareable batch invite URL/i) as HTMLInputElement;
+    expect(inviteInput.value).toContain("side=buy");
+    expect(inviteInput.value).toContain("invite=1");
+    expect(screen.getByRole("img", { name: /Scan to join Callbook Exchange Batch/i })).toBeInTheDocument();
+  });
+
+  it("generates spec-compliant offline QR matrices with valid finder patterns and ships Break-In 2.0 + Chain-56 fork artifacts", () => {
+    const invitePayload = "https://callbook.sidecoo.com/?batch=31&side=sell&lots=75&invite=1";
+    const matrix = generateQrMatrix(invitePayload);
+    expect(matrix.version).toBeGreaterThanOrEqual(3);
+    expect(matrix.size).toBe(17 + matrix.version * 4);
+    // Top-left 7x7 finder border & 3x3 center must be dark (1)
+    expect(matrix.modules[0]).toBe(1);
+    expect(matrix.modules[3 * matrix.size + 3]).toBe(1);
+    expect(matrix.modules[1 * matrix.size + 1]).toBe(0);
+
+    const svg = buildQrSvgData(invitePayload);
+    expect(svg.viewBoxSize).toBe(matrix.size + 8);
+    expect(svg.pathD.length).toBeGreaterThan(200);
+
+    const breakinDoc = fs.readFileSync(path.join(REPO_ROOT, "docs/BREAKIN.md"), "utf8");
+    expect(breakinDoc).toContain("888");
+    expect(breakinDoc).toContain("78/78");
+    expect(breakinDoc).toContain("not_allowed_on_host_acl");
+    expect(fs.existsSync(path.join(REPO_ROOT, "scripts/break-in-all.mjs"))).toBe(true);
+    expect(fs.existsSync(path.join(REPO_ROOT, "contracts/script/DeployBscMainnet.s.sol"))).toBe(true);
+    expect(fs.existsSync(path.join(REPO_ROOT, "contracts/test/MainnetFork.t.sol"))).toBe(true);
   });
 });

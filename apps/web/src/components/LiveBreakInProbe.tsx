@@ -59,21 +59,23 @@ export function LiveBreakInProbe({ compact = false, onJumpToProofs }: LiveBreakI
 
   return (
     <section
+      id="break-in-probe"
       className="panel breakin-panel"
       aria-label="Live Zama ACL and Relayer Break-In Experiment on Order 5"
     >
       <div className="panel-head">
         <div>
-          <span className="badge badge-ask mono">LIVE ADVERSARIAL PROBE · ZERO WALLET</span>
+          <span className="badge badge-ask mono">BREAK-IN 2.0 · LIVE ADVERSARIAL PROBE · ZERO WALLET</span>
           <h2 style={{ marginTop: "6px" }}>
-            Try to Break Into Order #{disclosure.orderId} — Live Zama ACL + Relayer v2 Probe
+            888 Sealed Values · 0 Opened — Try to Break Into Order #{disclosure.orderId} Live
           </h2>
           <p className="panel-subcopy">
-            Don&apos;t take encryption claims on faith. Click below to spin up a fresh random zero-authorization wallet,
-            query live Chain-97 <code>BNB_ACL_HOST.persistAllowed()</code> on Order #{disclosure.orderId}&apos;s real
-            ciphertext handles (<code>fill</code>, <code>limit</code>, <code>q</code>), and fire a real EIP-712 signed
-            decryption request directly at Zama Relayer v2 (<code>/v2/user-decrypt</code>) to watch the network reject
-            it live.
+            Exhaustive Chain-97 sweep (<code>npm run break-in:all</code>) probed all{" "}
+            <strong>888 unique sealed order handles</strong> across 95 live orders with{" "}
+            <strong>0 opened</strong> on <code>BNB_ACL_HOST</code> &amp; Zama Relayer v2, while a positive{" "}
+            <strong>control group of 78/78 settled clearing fields</strong> (13 batches &times; 6 fields, including
+            Order #{disclosure.orderId}&apos;s Batch #{disclosure.batchId}) decrypted <strong>100% bit-exact</strong> —
+            proving ACL denial is real, not a broken endpoint. Click below to run a fresh random zero-auth attack live.
           </p>
         </div>
         <div className="breakin-head-actions">
@@ -89,11 +91,38 @@ export function LiveBreakInProbe({ compact = false, onJumpToProofs }: LiveBreakI
                 ? "Re-Run Break-In With Fresh Random Wallet"
                 : `Try to Break Into Order #${disclosure.orderId} (Live Zama ACL + Relayer Probe)`}
           </button>
+          <a
+            href="https://github.com/sidecoo/callbook-exchange/blob/main/docs/BREAKIN.md"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="btn btn-secondary btn-sm"
+          >
+            Full 888-Handle Audit ↗
+          </a>
           {compact && onJumpToProofs && (
             <button type="button" className="btn btn-secondary btn-sm" onClick={onJumpToProofs}>
               Full 8-Probe Matrix &rarr;
             </button>
           )}
+        </div>
+      </div>
+
+      {/* Break-In 2.0 Exhaustive Market Audit & Control Group Strip */}
+      <div className="breakin-control-strip mono" aria-label="Full-market Break-In 2.0 audit and control group summary">
+        <div className="breakin-stat-pill stat-denied">
+          <span className="muted-label">Sealed Order Ciphertexts (95 Orders)</span>
+          <strong className="text-ask">888 probed · 0 opened</strong>
+          <span className="muted-inline">18/18 Relayer v2 chunks HTTP 400 not_allowed_on_host_acl</span>
+        </div>
+        <div className="breakin-stat-pill stat-control">
+          <span className="muted-label">Public Control Group (13 Settled Batches)</span>
+          <strong className="text-bid">78 / 78 readable (100%)</strong>
+          <span className="muted-inline">Order #5 Batch #3 clearing tuple public; individual bids stay sealed</span>
+        </div>
+        <div className="breakin-stat-pill stat-attest">
+          <span className="muted-label">1-Bit Uniform-Price Fill Attestation</span>
+          <strong className="text-gold">Attester v2: 1-bit true</strong>
+          <span className="muted-inline">Verifier sees 1-bit ebool only; raw fill &amp; limit stay ACL Denied</span>
         </div>
       </div>
 
@@ -243,7 +272,7 @@ export function LiveBreakInProbe({ compact = false, onJumpToProofs }: LiveBreakI
             <div className="crack-card-head">
               <div>
                 <span className="badge badge-bid">SELECTIVE 1-BIT PROOF · IMMUTABLE MARKET</span>
-                <h3>CallbookComplianceAttester v2 (1-Bit Best Execution)</h3>
+                <h3>CallbookComplianceAttester v2 (1-Bit Uniform-Price Fill Attestation)</h3>
               </div>
               <a
                 href={`${explorer}/tx/${attester.bestExecution.txHash}`}
@@ -266,7 +295,7 @@ export function LiveBreakInProbe({ compact = false, onJumpToProofs }: LiveBreakI
               >
                 CallbookComplianceAttester v2 ({shortenHash(result.attesterContrast.attesterAddress, 6, 4)}) ↗
               </a>{" "}
-              to prove best execution (<code>fill &gt; 0 &amp;&amp; limit &gt; k*</code>) in a single{" "}
+              to prove uniform-price limit improvement (<code>fill &gt; 0 &amp;&amp; limit &gt; k*</code>) in a single{" "}
               <strong>1-bit <code>ebool</code></strong> — without ever exposing size, limit price, or fill.
             </p>
 

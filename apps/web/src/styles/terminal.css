@@ -43,7 +43,19 @@ body {
   font-family: var(--font-sans);
   font-size: 14px;
   line-height: 1.5;
+  overflow-wrap: anywhere;
   -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3 {
+  text-wrap: balance;
+}
+
+.hero-lead,
+.panel-subcopy {
+  text-wrap: pretty;
 }
 
 code {
@@ -93,12 +105,12 @@ code {
   background: rgba(11, 14, 17, 0.94);
   backdrop-filter: blur(8px);
   border-bottom: 1px solid var(--border-subtle);
-  padding: 10px 20px;
+  padding: 7px 20px;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 10px;
 }
 
 .topbar-left,
@@ -282,7 +294,7 @@ code {
   width: 100%;
   max-width: 1520px;
   margin: 0 auto;
-  padding: 16px 20px 32px;
+  padding: 12px 20px 28px;
 }
 
 /* Panels & Containment (modern-web-guidance: interactions-in-complex-layouts) */
@@ -1596,14 +1608,15 @@ code {
 .hero-grid {
   display: grid;
   grid-template-columns: minmax(0, 1.15fr) minmax(340px, 0.95fr);
-  gap: 20px;
+  gap: 16px;
   align-items: start;
 }
 
 .hero-copy-col {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 9px;
+  min-inline-size: 0;
 }
 
 .hero-eyebrow {
@@ -1614,8 +1627,8 @@ code {
 
 .hero-title {
   margin: 0;
-  font-size: clamp(22px, 2.6vw, 31px);
-  line-height: 1.18;
+  font-size: clamp(20px, 2.25vw, 28px);
+  line-height: 1.15;
   letter-spacing: -0.02em;
   font-weight: 650;
   color: var(--text-primary);
@@ -1624,8 +1637,8 @@ code {
 
 .hero-lead {
   margin: 0;
-  font-size: 14px;
-  line-height: 1.58;
+  font-size: 13.5px;
+  line-height: 1.5;
   color: var(--text-secondary);
   max-width: 64ch;
 }
@@ -1633,8 +1646,8 @@ code {
 .hero-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
-  margin-top: 4px;
+  gap: 8px;
+  margin-top: 2px;
 }
 
 .hero-trust-row {
@@ -1754,18 +1767,24 @@ code {
 .hero-value-strip {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
-  margin: 14px 0 16px;
+  gap: 8px;
+  margin: 8px 0 10px;
 }
 
 .value-tile {
   background: var(--bg-elevated);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
-  padding: 10px 12px;
+  padding: 8px 10px;
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 2px;
+  min-inline-size: 0;
+}
+
+.value-tile-breakin {
+  border-color: rgba(224, 93, 111, 0.48);
+  background: linear-gradient(180deg, rgba(224, 93, 111, 0.1), var(--bg-elevated));
 }
 
 .value-tile-highlight {
@@ -1774,7 +1793,7 @@ code {
 }
 
 .value-tile strong {
-  font-size: 16px;
+  font-size: 14.5px;
   line-height: 1.25;
 }
 
@@ -2163,5 +2182,245 @@ code {
   .breakin-meta-kv,
   .sandwich-tx-row {
     grid-template-columns: 1fr;
+  }
+}
+
+/* ============================================================
+ * V7: Break-In 2.0 Control Strip, Guest Sell, Invite QR & 390px Polish
+ * ============================================================ */
+
+.breakin-control-strip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.breakin-stat-pill {
+  background: var(--bg-void);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  padding: 9px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-inline-size: 0;
+}
+
+.breakin-stat-pill.stat-denied {
+  border-color: rgba(224, 93, 111, 0.42);
+}
+
+.breakin-stat-pill.stat-control {
+  border-color: rgba(47, 191, 143, 0.42);
+}
+
+.breakin-stat-pill.stat-attest {
+  border-color: rgba(212, 175, 106, 0.42);
+}
+
+.guest-chips-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.invite-arrival-banner {
+  margin-bottom: 10px;
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  background: rgba(76, 163, 255, 0.12);
+  border: 1px solid rgba(76, 163, 255, 0.45);
+  font-size: 12px;
+  color: var(--text-primary);
+}
+
+.invite-share-panel {
+  margin-top: 8px;
+  padding: 10px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-panel);
+  border: 1px solid rgba(76, 163, 255, 0.35);
+}
+
+.invite-share-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+}
+
+.invite-share-copy {
+  min-inline-size: 0;
+}
+
+.invite-url-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.invite-url-input {
+  flex: 1 1 180px;
+  min-inline-size: 0;
+  font-size: 11px;
+}
+
+.copy-control-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.copy-invite-btn {
+  min-inline-size: 24px;
+  min-block-size: 24px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.copy-invite-btn[data-copied] {
+  border-color: var(--bid-green);
+  color: var(--bid-green);
+}
+
+.copy-invite-btn[data-failed] {
+  border-color: var(--ask-red);
+  color: var(--ask-red);
+}
+
+/* modern-web-guidance: copy-button — hide via opacity only, never display:none so role="status" announces reliably */
+.copy-status-tip {
+  font-size: 11px;
+  color: var(--bid-green);
+  opacity: 0;
+  transition: opacity 0.15s ease;
+  pointer-events: none;
+}
+
+.copy-status-tip.visible {
+  opacity: 1;
+}
+
+.invite-qr-frame {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 6px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-void);
+  border: 1px solid var(--border-subtle);
+}
+
+.invite-qr-frame svg {
+  display: block;
+  border-radius: 3px;
+}
+
+.own-breakin-bar {
+  margin-top: 8px;
+  padding: 10px;
+  border-radius: var(--radius-sm);
+  background: rgba(224, 93, 111, 0.06);
+  border: 1px solid rgba(224, 93, 111, 0.35);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.own-breakin-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+@media (pointer: coarse) {
+  .copy-invite-btn,
+  .chip-btn,
+  .side-btn {
+    min-block-size: 44px;
+  }
+}
+
+@media (max-width: 960px) {
+  .breakin-control-strip {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* 390px mobile viewport hardening: zero horizontal overflow & consistent edge padding on Trade & How tabs */
+@media (max-width: 480px) {
+  .topbar,
+  .tab-rail,
+  .main-stage,
+  .terminal-footer {
+    padding-inline: 12px;
+  }
+  .panel,
+  .crack-card,
+  .sample-encrypt-card {
+    padding: 12px;
+    min-inline-size: 0;
+  }
+  .desk-grid,
+  .hero-grid,
+  .invite-share-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .desk-middle-col,
+  .desk-right-col,
+  .trade-stage-stack,
+  .how-stage-stack,
+  .proof-layout,
+  .lab-layout,
+  .vis-layout,
+  .sample-encrypt-card,
+  .crack-card {
+    min-inline-size: 0;
+    max-inline-size: 100%;
+  }
+  .replay-scrubber {
+    min-width: 0;
+    width: 100%;
+  }
+  .hero-actions .btn,
+  .breakin-head-actions .btn {
+    width: 100%;
+    text-align: center;
+    justify-content: center;
+  }
+  .mode-switch {
+    width: 100%;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .mode-btn {
+    justify-content: center;
+    padding: 6px;
+    font-size: 11px;
+  }
+  .topbar-left,
+  .topbar-right {
+    width: 100%;
+    gap: 8px;
+  }
+  .infra-strip,
+  .breakin-target-strip,
+  .address-chips {
+    gap: 6px;
+  }
+  .table-wrapper {
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
   }
 }

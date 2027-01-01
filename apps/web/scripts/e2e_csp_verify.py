@@ -155,10 +155,43 @@ def main() -> int:
             assert iso["isolated"] is True, "crossOriginIsolated must be true"
             assert iso["sab"] is True, "SharedArrayBuffer must be available"
 
-            # 2. Verify Trade default tab + v6 hero + auto-synced Chain-97 state + Live Relayer Break-In probe
+            # 2. Verify Trade default tab + Break-In 2.0 above-the-fold CTA at 1280x720 + auto-synced Chain-97 state
+            page.set_viewport_size({"width": 1280, "height": 720})
             page.get_by_role("heading", name="Trade size without showing size. Try to break it.").wait_for(timeout=10_000)
+            page.get_by_text("888 sealed values · 0 opened", exact=True).wait_for(timeout=10_000)
             page.get_by_text("Synced live Chain 97 Batch").wait_for(timeout=25_000)
-            print("[e2e] Default Trade tab rendered and auto-synced live Chain-97 ladder")
+            fold_metrics = page.evaluate(
+                """() => {
+                  const cta = document.querySelector('.hero-actions .btn-primary');
+                  const overflow1280 = document.documentElement.scrollWidth - document.documentElement.clientWidth;
+                  return {
+                    ctaBottom: cta ? Math.round(cta.getBoundingClientRect().bottom) : -1,
+                    overflow1280,
+                  };
+                }"""
+            )
+            print(f"[e2e] 1280x720 fold check: {fold_metrics}")
+            assert fold_metrics["overflow1280"] <= 1, f"Horizontal overflow at 1280px: {fold_metrics}"
+            assert 0 < fold_metrics["ctaBottom"] <= 720, f"Primary CTA fell below 720px fold: {fold_metrics}"
+
+            # Check Invite Trader offline SVG QR toggle + Guest Sell toggle
+            page.get_by_role("button", name="Guest Sell cWBNB").click()
+            page.get_by_role("button", name="Invite Trader (Link + QR)").click()
+            page.locator(".invite-qr-frame svg path").wait_for(timeout=5_000)
+            page.get_by_role("button", name="Hide Batch Invite & QR").click()
+            page.get_by_role("button", name="Guest Buy cWBNB").click()
+            print("[e2e] Guest Sell toggle & Offline SVG QR invite verified")
+
+            # Check 390px mobile zero-overflow on Trade & How It Works tabs
+            page.set_viewport_size({"width": 390, "height": 844})
+            overflow_trade_390 = page.evaluate("() => document.documentElement.scrollWidth - document.documentElement.clientWidth")
+            page.get_by_role("tab", name="How It Works").click()
+            overflow_how_390 = page.evaluate("() => document.documentElement.scrollWidth - document.documentElement.clientWidth")
+            print(f"[e2e] 390px mobile overflow check: trade={overflow_trade_390}px, how={overflow_how_390}px")
+            assert overflow_trade_390 <= 1, f"390px Trade tab overflow: {overflow_trade_390}px"
+            assert overflow_how_390 <= 1, f"390px How It Works tab overflow: {overflow_how_390}px"
+            page.set_viewport_size({"width": 1280, "height": 900})
+            page.get_by_role("tab", name="Trade").click()
 
             t_brk = time.time()
             page.get_by_role("button", name="Try to Break Into Order #5 (Live Zama ACL + Relayer Probe)").click()

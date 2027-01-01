@@ -257,12 +257,12 @@ export const CALLBOOK_ARCHITECTURE_SPECS: readonly ArchitectureSpecRow[] = [
   {
     dimension: "Selective Disclosure & Compliance",
     callbookSpec: "1-Bit CallbookComplianceAttester v2 (immutable MARKET binding) + permanent disclose() + revocable IACL",
-    verificationEvidence: "0xf880...0FAa proves best execution in 1-bit ebool while raw fill/limit stay ACL Denied",
+    verificationEvidence: "0xf880...0FAa issues 1-bit uniform-price fill attestation (fill>0 & limit>k*) while raw fill/limit stay ACL Denied",
   },
   {
     dimension: "Zero-Friction Evaluation",
-    callbookSpec: "0-Wallet 1-Click Live Chain-97 Guest Trade + Live Zama Relayer v2 Break-In Probe",
-    verificationEvidence: "Live faucet worker + browser WASM encrypt + real HTTP 400 not_allowed_on_host_acl check",
+    callbookSpec: "0-Wallet 1-Click Live Chain-97 Guest Buy/Sell + Break-In 2.0 Probe (888 sealed / 0 opened + 78/78 control)",
+    verificationEvidence: "Live faucet worker + browser WASM encrypt + real HTTP 400 not_allowed_on_host_acl across 888 handles",
   },
   {
     dimension: "Calldata Privacy & Verification",

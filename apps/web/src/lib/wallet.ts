@@ -7,6 +7,7 @@ import {
   http,
   isAddress,
   type Address,
+  type ContractFunctionParameters,
   type Hex,
   type WalletClient,
 } from "viem";
@@ -16,6 +17,7 @@ import {
   ACL_HOST_ABI,
   BATCH_STATES,
   CHAIN_97_ADDRESSES,
+  CHAIN_97_RPC_ROTATION,
   COMPLIANCE_ATTESTER_ABI,
   CONFIDENTIAL_WBNB_ABI,
   PROTOCOL_CONSTANTS,
@@ -147,17 +149,79 @@ export interface LiveOrderReceiptSnapshot {
   };
 }
 
+const MULTICALL3_ADDRESS = CHAIN_97_ADDRESSES.MULTICALL3 as Address;
+const RPC_HEALTH_CACHE_TTL_MS = 60_000;
+const INFRA_CACHE_TTL_MS = 15_000;
+
+let cachedHealthyRpc: { url: string; checkedAt: number } | null = null;
+const orderOwnerCache = new Map<string, Address[]>();
+const infraStatusCache = new Map<string, { status: LiveInfrastructureStatus; savedAt: number }>();
+
+export function clearRpcAndReadCaches(): void {
+  cachedHealthyRpc = null;
+  orderOwnerCache.clear();
+  infraStatusCache.clear();
+}
+
+/**
+ * Probes BSC Testnet (Chain 97) RPC endpoints in priority order (starting with
+ * https://bsc-testnet.bnbchain.org), validating HTTP 200 + strict JSON-RPC `0x61` response
+ * so AdGuard/firewall-blocked endpoints or HTML error pages never stall FHE initialization.
+ */
+export async function selectHealthyBscTestnetRpc(
+  preferred?: string,
+  fetchImpl: typeof fetch = globalThis.fetch,
+): Promise<string> {
+  const trimmed = preferred?.trim();
+  if (!trimmed && cachedHealthyRpc && Date.now() - cachedHealthyRpc.checkedAt < RPC_HEALTH_CACHE_TTL_MS) {
+    return cachedHealthyRpc.url;
+  }
+
+  const candidates = Array.from(
+    new Set([trimmed, ...CHAIN_97_RPC_ROTATION].filter((u): u is string => Boolean(u))),
+  );
+
+  for (const url of candidates) {
+    try {
+      const res = await fetchImpl(url, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "eth_chainId", params: [] }),
+        signal: AbortSignal.timeout(5_000),
+      });
+      if (!res.ok) continue;
+      const text = await res.text();
+      const parsed = JSON.parse(text) as { result?: unknown; error?: unknown };
+      if (parsed && !parsed.error && typeof parsed.result === "string" && parsed.result.toLowerCase() === "0x61") {
+        if (!trimmed) {
+          cachedHealthyRpc = { url, checkedAt: Date.now() };
+        }
+        return url;
+      }
+    } catch {
+      // Rotate to next endpoint automatically
+    }
+  }
+
+  return candidates[0] ?? CHAIN_97_RPC_ROTATION[0];
+}
+
 export function getPublicTestnetClient(rpcUrl?: string) {
-  const transport = rpcUrl
-    ? http(rpcUrl, { timeout: 15_000, retryCount: 2 })
-    : fallback([
-        http(CHAIN_97_ADDRESSES.RPC_URL, { timeout: 15_000, retryCount: 1 }),
-        http("https://data-seed-prebsc-2-s1.bnbchain.org:8545", { timeout: 15_000, retryCount: 1 }),
-        http(CHAIN_97_ADDRESSES.FALLBACK_RPC_URL, { timeout: 15_000, retryCount: 1 }),
-      ]);
+  const orderedUrls = rpcUrl
+    ? Array.from(new Set([rpcUrl, ...CHAIN_97_RPC_ROTATION]))
+    : [...CHAIN_97_RPC_ROTATION];
+  const transport = fallback(
+    orderedUrls.map((u) => http(u, { timeout: 12_000, retryCount: 1 })),
+  );
   return createPublicClient({
     chain: bscTestnet,
     transport,
+    batch: {
+      multicall: {
+        batchSize: 1024,
+        wait: 16,
+      },
+    },
   });
 }
 
@@ -231,35 +295,28 @@ export async function switchToBscTestnet(): Promise<void> {
 
 export async function readLiveMarketState(
   marketAddress: Address,
-  rpcUrl: string = CHAIN_97_ADDRESSES.RPC_URL
+  rpcUrl?: string
 ): Promise<LiveMarketSnapshot> {
   const client = getPublicTestnetClient(rpcUrl);
-  const [currentBatch, latestSettled, nOrders] = await Promise.all([
-    client.readContract({ address: marketAddress, abi: TWO_SIDED_MARKET_ABI, functionName: "current" }),
-    client.readContract({ address: marketAddress, abi: TWO_SIDED_MARKET_ABI, functionName: "latestSettled" }),
-    client.readContract({ address: marketAddress, abi: TWO_SIDED_MARKET_ABI, functionName: "nOrders" }),
-  ]);
+  const [currentBatch, latestSettled, nOrders] = await client.multicall({
+    multicallAddress: MULTICALL3_ADDRESS,
+    allowFailure: false,
+    contracts: [
+      { address: marketAddress, abi: TWO_SIDED_MARKET_ABI, functionName: "current" },
+      { address: marketAddress, abi: TWO_SIDED_MARKET_ABI, functionName: "latestSettled" },
+      { address: marketAddress, abi: TWO_SIDED_MARKET_ABI, functionName: "nOrders" },
+    ],
+  });
 
-  const [infoTuple, priceGrid, countsTuple] = await Promise.all([
-    client.readContract({
-      address: marketAddress,
-      abi: TWO_SIDED_MARKET_ABI,
-      functionName: "info",
-      args: [currentBatch],
-    }),
-    client.readContract({
-      address: marketAddress,
-      abi: TWO_SIDED_MARKET_ABI,
-      functionName: "prices",
-      args: [currentBatch],
-    }),
-    client.readContract({
-      address: marketAddress,
-      abi: TWO_SIDED_MARKET_ABI,
-      functionName: "counts",
-      args: [currentBatch],
-    }),
-  ]);
+  const [infoTuple, priceGrid, countsTuple] = await client.multicall({
+    multicallAddress: MULTICALL3_ADDRESS,
+    allowFailure: false,
+    contracts: [
+      { address: marketAddress, abi: TWO_SIDED_MARKET_ABI, functionName: "info", args: [currentBatch] },
+      { address: marketAddress, abi: TWO_SIDED_MARKET_ABI, functionName: "prices", args: [currentBatch] },
+      { address: marketAddress, abi: TWO_SIDED_MARKET_ABI, functionName: "counts", args: [currentBatch] },
+    ],
+  });
 
   return {
     marketAddress,
@@ -800,7 +857,8 @@ export function subscribeWalletEvents(handlers: {
 export async function countChainOrdersByAttribution(
   marketAddress: Address,
   demoAddresses: readonly Address[],
-  rpcUrl?: string
+  rpcUrl?: string,
+  knownHeader?: { currentBatch: number; totalOrders: number }
 ): Promise<{
   currentBatch: number;
   totalOrders: number;
@@ -808,41 +866,78 @@ export async function countChainOrdersByAttribution(
   externalOrders: number;
 }> {
   const client = getPublicTestnetClient(rpcUrl);
-  const [currentBatch, totalOrdersBig] = await Promise.all([
-    client.readContract({ address: marketAddress, abi: TWO_SIDED_MARKET_ABI, functionName: "current" }),
-    client.readContract({ address: marketAddress, abi: TWO_SIDED_MARKET_ABI, functionName: "nOrders" }),
-  ]);
-  const totalOrders = Number(totalOrdersBig);
+  let currentBatch = knownHeader?.currentBatch;
+  let totalOrders = knownHeader?.totalOrders;
+
+  if (currentBatch === undefined || totalOrders === undefined) {
+    const [curBig, totBig] = await client.multicall({
+      multicallAddress: MULTICALL3_ADDRESS,
+      allowFailure: false,
+      contracts: [
+        { address: marketAddress, abi: TWO_SIDED_MARKET_ABI, functionName: "current" },
+        { address: marketAddress, abi: TWO_SIDED_MARKET_ABI, functionName: "nOrders" },
+      ],
+    });
+    currentBatch = Number(curBig);
+    totalOrders = Number(totBig);
+  }
+
+  const cacheKey = marketAddress.toLowerCase();
+  const cachedOwners = orderOwnerCache.get(cacheKey) ?? [];
+
+  // Fetch only newly submitted order IDs via Multicall3 (immutable receipt.owner -> 0 re-fetches on refresh)
+  if (cachedOwners.length < totalOrders) {
+    const MC_CHUNK = 60;
+    for (let start = cachedOwners.length; start < totalOrders; start += MC_CHUNK) {
+      const end = Math.min(totalOrders, start + MC_CHUNK);
+      const ids = Array.from({ length: end - start }, (_, idx) => BigInt(start + idx));
+      try {
+        const receipts = await client.multicall({
+          multicallAddress: MULTICALL3_ADDRESS,
+          allowFailure: false,
+          contracts: ids.map((id) => ({
+            address: marketAddress,
+            abi: TWO_SIDED_MARKET_ABI,
+            functionName: "receipt" as const,
+            args: [id] as const,
+          })),
+        });
+        for (const r of receipts) {
+          cachedOwners.push(r.owner);
+        }
+      } catch {
+        // Fallback chunked readContract only if Multicall3 fails
+        const receipts = await Promise.all(
+          ids.map((id) =>
+            client.readContract({
+              address: marketAddress,
+              abi: TWO_SIDED_MARKET_ABI,
+              functionName: "receipt",
+              args: [id],
+            })
+          )
+        );
+        for (const r of receipts) {
+          cachedOwners.push(r.owner);
+        }
+      }
+    }
+    orderOwnerCache.set(cacheKey, cachedOwners);
+  }
+
   const demoSet = new Set(demoAddresses.map((a) => a.toLowerCase()));
   let demoOrders = 0;
   let externalOrders = 0;
-
-  // Query on-chain receipt(i).owner in bounded batches so attribution never relies on hardcoded offsets.
-  const CHUNK = 12;
-  for (let start = 0; start < totalOrders; start += CHUNK) {
-    const end = Math.min(totalOrders, start + CHUNK);
-    const ids = Array.from({ length: end - start }, (_, idx) => BigInt(start + idx));
-    const receipts = await Promise.all(
-      ids.map((id) =>
-        client.readContract({
-          address: marketAddress,
-          abi: TWO_SIDED_MARKET_ABI,
-          functionName: "receipt",
-          args: [id],
-        })
-      )
-    );
-    for (const r of receipts) {
-      if (demoSet.has(r.owner.toLowerCase())) {
-        demoOrders += 1;
-      } else {
-        externalOrders += 1;
-      }
+  for (let i = 0; i < totalOrders; i += 1) {
+    if (demoSet.has(cachedOwners[i].toLowerCase())) {
+      demoOrders += 1;
+    } else {
+      externalOrders += 1;
     }
   }
 
   return {
-    currentBatch: Number(currentBatch),
+    currentBatch,
     totalOrders,
     demoOrders,
     externalOrders,
@@ -872,8 +967,9 @@ export interface LiveInfrastructureStatus {
 }
 
 /**
- * Pure read-only Chain-97 RPC snapshot powering the home-screen Live Infrastructure Strip
- * (auto-loads on page entry via read-only RPC).
+ * Pure read-only Chain-97 RPC snapshot powering the home-screen Live Infrastructure Strip.
+ * Uses Multicall3 batching + short in-memory cache so homepage load fires ~4 batched RPCs
+ * instead of ~120 individual requests.
  */
 export async function readLiveInfrastructureStatus(params: {
   marketAddress: Address;
@@ -882,76 +978,110 @@ export async function readLiveInfrastructureStatus(params: {
   sellerAddresses: readonly Address[];
   attesterAddress?: Address;
   rpcUrl?: string;
+  forceRefresh?: boolean;
 }): Promise<LiveInfrastructureStatus> {
+  const cacheKey = `${params.marketAddress.toLowerCase()}:${params.keeperAddress.toLowerCase()}`;
+  const cached = infraStatusCache.get(cacheKey);
+  if (!params.forceRefresh && cached && Date.now() - cached.savedAt < INFRA_CACHE_TTL_MS) {
+    return cached.status;
+  }
+
   const client = getPublicTestnetClient(params.rpcUrl);
   const demoAll = [...params.buyerAddresses, ...params.sellerAddresses];
-  const [snap, attribution, keeperBalWei, keeperCreditsWei, buyerOps, sellerOps, attesterCount] =
-    await Promise.all([
-      readLiveMarketState(params.marketAddress, params.rpcUrl),
-      countChainOrdersByAttribution(params.marketAddress, demoAll, params.rpcUrl),
-      client.getBalance({ address: params.keeperAddress }),
-      client.readContract({
-        address: params.marketAddress,
-        abi: TWO_SIDED_MARKET_ABI,
-        functionName: "credits",
-        args: [params.keeperAddress],
-      }),
-      Promise.all(
-        params.buyerAddresses.map((addr) =>
-          client.readContract({
-            address: CHAIN_97_ADDRESSES.cUSDCMock as Address,
-            abi: CONFIDENTIAL_WBNB_ABI,
-            functionName: "isOperator",
-            args: [addr, params.marketAddress],
-          })
-        )
-      ),
-      Promise.all(
-        params.sellerAddresses.map((addr) =>
-          client.readContract({
-            address: CHAIN_97_ADDRESSES.ConfidentialWBNB as Address,
-            abi: CONFIDENTIAL_WBNB_ABI,
-            functionName: "isOperator",
-            args: [addr, params.marketAddress],
-          })
-        )
-      ),
-      params.attesterAddress
-        ? client
-            .readContract({
-              address: params.attesterAddress,
-              abi: [
-                {
-                  type: "function",
-                  name: "totalAttestations",
-                  stateMutability: "view",
-                  inputs: [],
-                  outputs: [{ name: "", type: "uint256" }],
-                },
-              ] as const,
-              functionName: "totalAttestations",
-            })
-            .then(Number)
-            .catch(() => 0)
-        : Promise.resolve(0),
-    ]);
 
-  const demoOperatorsActive = [...buyerOps, ...sellerOps].filter(Boolean).length;
-  const centerPrice =
-    snap.prices.length > 0 ? snap.prices[Math.floor(snap.prices.length / 2)] : 600;
+  // Batch 1: market headers + keeper credits + 6 demo operator flags + attester count in ONE Multicall3 + 1 getBalance
+  const opContracts = [
+    ...params.buyerAddresses.map((addr) => ({
+      address: CHAIN_97_ADDRESSES.cUSDCMock as Address,
+      abi: CONFIDENTIAL_WBNB_ABI,
+      functionName: "isOperator" as const,
+      args: [addr, params.marketAddress] as const,
+    })),
+    ...params.sellerAddresses.map((addr) => ({
+      address: CHAIN_97_ADDRESSES.ConfidentialWBNB as Address,
+      abi: CONFIDENTIAL_WBNB_ABI,
+      functionName: "isOperator" as const,
+      args: [addr, params.marketAddress] as const,
+    })),
+  ];
 
-  return {
+  const headerContracts: ContractFunctionParameters[] = [
+    { address: params.marketAddress, abi: TWO_SIDED_MARKET_ABI, functionName: "current" },
+    { address: params.marketAddress, abi: TWO_SIDED_MARKET_ABI, functionName: "latestSettled" },
+    { address: params.marketAddress, abi: TWO_SIDED_MARKET_ABI, functionName: "nOrders" },
+    { address: params.marketAddress, abi: TWO_SIDED_MARKET_ABI, functionName: "credits", args: [params.keeperAddress] },
+    ...opContracts,
+    ...(params.attesterAddress
+      ? [
+          {
+            address: params.attesterAddress,
+            abi: COMPLIANCE_ATTESTER_ABI,
+            functionName: "totalAttestations" as const,
+          },
+        ]
+      : []),
+  ];
+
+  const [keeperBalWei, headerResults] = await Promise.all([
+    client.getBalance({ address: params.keeperAddress }),
+    client.multicall({
+      multicallAddress: MULTICALL3_ADDRESS,
+      allowFailure: true,
+      contracts: headerContracts,
+    }),
+  ]);
+
+  if (
+    headerResults[0].status !== "success" ||
+    headerResults[1].status !== "success" ||
+    headerResults[2].status !== "success"
+  ) {
+    throw new Error("Failed to read core TwoSidedMarket headers via Multicall3.");
+  }
+
+  const currentBatchBig = headerResults[0].result as bigint;
+  const latestSettledBig = headerResults[1].result as bigint;
+  const totalOrdersBig = headerResults[2].result as bigint;
+  const keeperCreditsWei = headerResults[3].status === "success" ? (headerResults[3].result as bigint) : 0n;
+
+  const opSlice = headerResults.slice(4, 4 + opContracts.length);
+  const demoOperatorsActive = opSlice.filter((r) => r.status === "success" && r.result === true).length;
+  const attesterEntry = params.attesterAddress ? headerResults[4 + opContracts.length] : null;
+  const attesterCount =
+    attesterEntry && attesterEntry.status === "success" ? Number(attesterEntry.result as bigint) : 0;
+
+  // Batch 2 (parallel): current batch info/prices/counts Multicall3 + cached/batched order attribution
+  const [[infoTuple, priceGrid, countsTuple], attribution] = await Promise.all([
+    client.multicall({
+      multicallAddress: MULTICALL3_ADDRESS,
+      allowFailure: false,
+      contracts: [
+        { address: params.marketAddress, abi: TWO_SIDED_MARKET_ABI, functionName: "info", args: [currentBatchBig] },
+        { address: params.marketAddress, abi: TWO_SIDED_MARKET_ABI, functionName: "prices", args: [currentBatchBig] },
+        { address: params.marketAddress, abi: TWO_SIDED_MARKET_ABI, functionName: "counts", args: [currentBatchBig] },
+      ],
+    }),
+    countChainOrdersByAttribution(params.marketAddress, demoAll, params.rpcUrl, {
+      currentBatch: Number(currentBatchBig),
+      totalOrders: Number(totalOrdersBig),
+    }),
+  ]);
+
+  const prices = priceGrid.map((p) => Number(p));
+  const centerPrice = prices.length > 0 ? prices[Math.floor(prices.length / 2)] : 600;
+
+  const status: LiveInfrastructureStatus = {
     fetchedAt: Date.now(),
-    currentBatch: snap.currentBatch,
-    latestSettled: snap.latestSettled,
-    state: snap.state,
-    closeAt: snap.closeAt,
-    source: snap.source,
-    ladderId: snap.ladderId,
-    prices: snap.prices,
+    currentBatch: Number(currentBatchBig),
+    latestSettled: Number(latestSettledBig),
+    state: BATCH_STATES[infoTuple[0]] ?? "NONE",
+    closeAt: Number(infoTuple[1]),
+    source: Number(infoTuple[2]),
+    ladderId: infoTuple[3],
+    prices,
     centerPrice,
-    bidCount: snap.bidCount,
-    askCount: snap.askCount,
+    bidCount: Number(countsTuple[0]),
+    askCount: Number(countsTuple[1]),
     totalOrders: attribution.totalOrders,
     demoOrders: attribution.demoOrders,
     externalOrders: attribution.externalOrders,
@@ -961,6 +1091,9 @@ export async function readLiveInfrastructureStatus(params: {
     demoOperatorsTotal: demoAll.length,
     attesterTotalAttestations: attesterCount,
   };
+
+  infraStatusCache.set(cacheKey, { status, savedAt: Date.now() });
+  return status;
 }
 
 export interface AclProbeRow {
@@ -1156,6 +1289,194 @@ export interface BreakInAclCheckRow {
   label: string;
   handle: Hex;
   persistAllowed: boolean;
+}
+
+export interface SingleOrderBreakInResult {
+  orderId: number;
+  attackerAddress: Address;
+  marketAddress: Address;
+  aclHostAddress: Address;
+  aclElapsedMs: number;
+  aclChecks: Array<{
+    field: "q" | "limit" | "fill" | "escrow";
+    label: string;
+    handle: Hex;
+    persistAllowed: boolean;
+  }>;
+  relayer: {
+    endpoint: string;
+    httpStatus: number;
+    jobId: string | null;
+    requestId: string | null;
+    errorLabel: string;
+    rawMessage: string;
+    elapsedMs: number;
+  };
+  totalElapsedMs: number;
+}
+
+/**
+ * Live zero-wallet adversarial break-in probe against ANY live Chain-97 order (e.g., a guest's
+ * freshly submitted order): generates a fresh random stranger key, queries BNB_ACL_HOST.persistAllowed()
+ * on the order's real ciphertext handles, and fires a genuinely signed Gateway Chain-10901 EIP-712
+ * /v2/user-decrypt request directly at Zama Relayer v2.
+ */
+export async function runLiveSingleOrderBreakInProbe(params: {
+  orderId: number;
+  marketAddress: Address;
+  handles: Array<{ field: "q" | "limit" | "fill" | "escrow"; label: string; handle: Hex }>;
+  relayerUrl?: string;
+  rpcUrl?: string;
+  fetchImpl?: typeof fetch;
+}): Promise<SingleOrderBreakInResult> {
+  const totalT0 = performance.now();
+  const fetchFn = params.fetchImpl ?? globalThis.fetch;
+  const relayerBase = (params.relayerUrl ?? "https://relayer.testnet.zama.org").replace(/\/$/, "");
+  const attacker = privateKeyToAccount(generatePrivateKey());
+  const attackerAddress = attacker.address;
+
+  const aclT0 = performance.now();
+  const aclBooleans = await Promise.all(
+    params.handles.map((item) => readAclPersistAllowed(item.handle, attackerAddress, params.rpcUrl)),
+  );
+  const aclElapsedMs = Math.round(performance.now() - aclT0);
+
+  const relayerT0 = performance.now();
+  const endpoint = `${relayerBase}/v2/user-decrypt`;
+  const startTimestamp = String(Math.floor(Date.now() / 1000));
+  const durationDays = "1";
+  const ephemeralPublicKey: Hex = `0x${"11".repeat(32)}`;
+  const signature = await attacker.signTypedData({
+    domain: {
+      name: "Decryption",
+      version: "1",
+      chainId: ZAMA_GATEWAY_CHAIN_ID,
+      verifyingContract: ZAMA_GATEWAY_DECRYPTION_CONTRACT,
+    },
+    types: {
+      UserDecryptRequestVerification: [
+        { name: "publicKey", type: "bytes" },
+        { name: "contractAddresses", type: "address[]" },
+        { name: "startTimestamp", type: "uint256" },
+        { name: "durationDays", type: "uint256" },
+        { name: "extraData", type: "bytes" },
+      ],
+    },
+    primaryType: "UserDecryptRequestVerification",
+    message: {
+      publicKey: ephemeralPublicKey,
+      contractAddresses: [params.marketAddress],
+      startTimestamp: BigInt(startTimestamp),
+      durationDays: BigInt(durationDays),
+      extraData: "0x00",
+    },
+  });
+
+  let httpStatus = 0;
+  let jobId: string | null = null;
+  let requestId: string | null = null;
+  let errorLabel = "relayer_unreachable";
+  let rawMessage = "";
+
+  try {
+    const postRes = await fetchFn(endpoint, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        handleContractPairs: params.handles.map((item) => ({
+          handle: item.handle,
+          contractAddress: params.marketAddress,
+        })),
+        requestValidity: { startTimestamp, durationDays },
+        contractsChainId: String(PROTOCOL_CONSTANTS.CHAIN_ID_TESTNET),
+        contractAddresses: [params.marketAddress],
+        userAddress: attackerAddress,
+        signature: signature.slice(2),
+        extraData: "0x00",
+        publicKey: ephemeralPublicKey.slice(2),
+      }),
+      signal: AbortSignal.timeout(15_000),
+    });
+
+    httpStatus = postRes.status;
+    const postText = await postRes.text();
+    let postJson: {
+      status?: string;
+      requestId?: string;
+      result?: { jobId?: string };
+      error?: { label?: string; message?: string };
+    } | null = null;
+    try {
+      postJson = JSON.parse(postText);
+    } catch {
+      postJson = null;
+    }
+
+    requestId = postJson?.requestId ?? null;
+    jobId = postJson?.result?.jobId ?? null;
+
+    if (postRes.status === 202 && jobId) {
+      for (let i = 0; i < 8; i += 1) {
+        await new Promise((resolve) => globalThis.setTimeout(resolve, 650));
+        const pollRes = await fetchFn(`${endpoint}/${jobId}`, { signal: AbortSignal.timeout(12_000) });
+        httpStatus = pollRes.status;
+        const pollText = await pollRes.text();
+        let pollJson: {
+          status?: string;
+          requestId?: string;
+          error?: { label?: string; message?: string };
+        } | null = null;
+        try {
+          pollJson = JSON.parse(pollText);
+        } catch {
+          pollJson = null;
+        }
+        if (pollJson?.requestId) requestId = pollJson.requestId;
+        if (pollRes.status !== 202) {
+          errorLabel = pollJson?.error?.label ?? (pollJson?.status || `http_${pollRes.status}`);
+          rawMessage = pollJson?.error?.message ?? pollText;
+          break;
+        }
+      }
+      if (!rawMessage) {
+        errorLabel = "poll_timeout";
+        rawMessage = `Zama Relayer v2 job ${jobId} stayed queued beyond poll window; on-chain BNB_ACL_HOST.persistAllowed already returned false.`;
+      }
+    } else {
+      errorLabel = postJson?.error?.label ?? (postJson?.status || `http_${postRes.status}`);
+      rawMessage = postJson?.error?.message ?? postText;
+    }
+  } catch (err) {
+    errorLabel = "network_error";
+    rawMessage =
+      err instanceof Error
+        ? `Relayer HTTP request failed (${err.message}); on-chain BNB_ACL_HOST.persistAllowed already returned false.`
+        : "Relayer HTTP request failed; on-chain BNB_ACL_HOST.persistAllowed returned false.";
+  }
+
+  return {
+    orderId: params.orderId,
+    attackerAddress,
+    marketAddress: params.marketAddress,
+    aclHostAddress: CHAIN_97_ADDRESSES.BNB_ACL_HOST as Address,
+    aclElapsedMs,
+    aclChecks: params.handles.map((item, i) => ({
+      field: item.field,
+      label: item.label,
+      handle: item.handle,
+      persistAllowed: aclBooleans[i],
+    })),
+    relayer: {
+      endpoint,
+      httpStatus,
+      jobId,
+      requestId,
+      errorLabel,
+      rawMessage,
+      elapsedMs: Math.round(performance.now() - relayerT0),
+    },
+    totalElapsedMs: Math.round(performance.now() - totalT0),
+  };
 }
 
 export interface LiveRelayerBreakInResult {

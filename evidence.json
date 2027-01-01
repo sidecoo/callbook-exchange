@@ -217,5 +217,19 @@
     "ref": "docs/FORENSIC-TRACE-REPORT.md",
     "what": "Transaction-level forensic trace across Batch #11 (18 orders), Batch #20 (6 orders), Batch #22 (6 orders), and CallbookComplianceAttester v2 (0xf880...0FAa): 30/30 order submissions verified at identical 484-byte calldata & single Submitted topic (0x3622...555c), <=28 gas (0.0005%) warm gas variance across order sizes/ticks, 20/20 unique CSPRNG raw calldata input handles, live Zama Relayer v2 HTTP 400 not_allowed_on_host_acl rejection on Order #5 (fill/limit/q) for random zero-auth wallet, 6/6 dual verification (Sourcify + BscScan Testnet + EIP-1167 proxy), and verified BSC Mainnet PancakeSwap V2 GOAT/WBNB sandwich trace (Block 139,925,428, txIndex 4->5->6, -730.9 bps shortfall, 0-wei formula residual)",
     "at": "2026-12-31T02:50:00Z"
+  },
+  {
+    "kind": "audit",
+    "chain": "bsc-testnet",
+    "ref": "docs/BREAKIN.md",
+    "what": "Break-In 2.0 exhaustive full-market audit (scripts/break-in-all.mjs, block #151,886,146, 95 live orders): probed all 888 unique sealed order ciphertext handles (950 non-zero slots) with a fresh random zero-authorization wallet -> 0 opened on BNB_ACL_HOST (persistAllowed=0, isAllowed=0) and 0 opened across 18/18 live Zama Relayer v2 /v2/user-decrypt chunks (888/888 explicit HTTP 400 not_allowed_on_host_acl), paired with a positive control group of 78/78 public settled batch clearing fields (13 settled batches x 6 fields) verified 100% readable via BNB_ACL_HOST.isAllowedForDecryption (78/78) and live Zama Relayer v2 /v2/public-decrypt bit-exact KMS match; recorded in docs/BREAKIN.md and docs/live-v7-breakin-all-chain97.json",
+    "at": "2027-01-01T13:41:27Z"
+  },
+  {
+    "kind": "test",
+    "chain": "bsc-mainnet-fork",
+    "ref": "contracts/script/DeployBscMainnet.s.sol",
+    "what": "Live BSC Mainnet (Chain 56) Foundry fork verification against Zama Protocol Chain-56 host contracts (blocks #142,761,146 & #142,761,520, $0 mainnet spend): verified live ACL v0.5.0 (paused=false), FHEVMExecutor v0.6.0, KMSVerifier v0.4.0 (7/13 signers), HCULimit v0.5.0 (20M HCU/tx, 5M depth/tx), and InputVerifier v0.2.0; dry-ran DeployBscMainnet.s.sol (12,445,152 total script gas = 0.000622 BNB at 0.05 gwei) and passed MainnetForkTest (ConfidentialWBNB over official WBNB 0xbb4C...095c + depositAndWrap(0.0001 BNB) 375,210 gas + Clearing + Orders + MarketFactory + TwoSidedMarket clone + CallbookComplianceAttester, protocolId=1); documented in docs/MAINNET-READINESS.md",
+    "at": "2027-01-01T13:43:48Z"
   }
 ]

@@ -1,8 +1,13 @@
-import { createWalletClient, decodeAbiParameters, http, type Address, type Hex } from "viem";
+import { createWalletClient, decodeAbiParameters, fallback, http, type Address, type Hex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { bscTestnet } from "viem/chains";
-import { CHAIN_97_ADDRESSES, PROTOCOL_CONSTANTS } from "../contracts/abi";
-import { getActiveEip1193Provider, getActiveWalletClient, getPublicTestnetClient } from "./wallet";
+import { CHAIN_97_RPC_ROTATION, PROTOCOL_CONSTANTS } from "../contracts/abi";
+import {
+  getActiveEip1193Provider,
+  getActiveWalletClient,
+  getPublicTestnetClient,
+  selectHealthyBscTestnetRpc,
+} from "./wallet";
 
 export type LiveFheSdkStatus = "unloaded" | "loading" | "ready" | "error";
 
@@ -96,10 +101,32 @@ const KEY_CACHE_KEY = "bsc97-fhe-key-v1";
 const KEY_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 
 const SEPOLIA_KEY_VERIFICATION_RPCS = [
-  "https://ethereum-sepolia-rpc.publicnode.com",
   "https://sepolia.drpc.org",
-  "https://rpc.sepolia.org",
+  "https://ethereum-sepolia-rpc.publicnode.com",
 ] as const;
+
+async function selectHealthySepoliaRpcs(fetchImpl: typeof fetch = globalThis.fetch): Promise<string[]> {
+  for (let i = 0; i < SEPOLIA_KEY_VERIFICATION_RPCS.length; i += 1) {
+    const url = SEPOLIA_KEY_VERIFICATION_RPCS[i];
+    try {
+      const res = await fetchImpl(url, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "eth_chainId", params: [] }),
+        signal: AbortSignal.timeout(4_000),
+      });
+      if (!res.ok) continue;
+      const parsed = JSON.parse(await res.text()) as { result?: unknown; error?: unknown };
+      if (parsed && !parsed.error && typeof parsed.result === "string" && parsed.result.toLowerCase() === "0xaa36a7") {
+        // Put the first verified CORS-safe Sepolia RPC first; keep remaining endpoints as fallback without probing them unnecessarily
+        return [url, ...SEPOLIA_KEY_VERIFICATION_RPCS.filter((u) => u !== url)];
+      }
+    } catch {
+      // Rotate to next endpoint
+    }
+  }
+  return [...SEPOLIA_KEY_VERIFICATION_RPCS];
+}
 
 interface CachedKeyEntry {
   savedAt: number;
@@ -430,7 +457,7 @@ export async function verifyBatchPublicDecrypt(
       import("@zama-fhe/sdk/web"),
     ]);
 
-  const rpcUrl = options?.rpcUrl ?? CHAIN_97_ADDRESSES.FALLBACK_RPC_URL;
+  const rpcUrl = await selectHealthyBscTestnetRpc(options?.rpcUrl);
   const relayerUrl = options?.relayerUrl?.trim() || bscTestnetFhe.relayerUrl;
   const fheChain = { ...bscTestnetFhe, network: rpcUrl, relayerUrl };
   const publicClient = getPublicTestnetClient(rpcUrl);
@@ -484,7 +511,10 @@ export async function initializeBrowserZamaSdk(options?: {
   guestPrivateKey?: Hex | null;
 }): Promise<BrowserFheSession> {
   const startedAt = performance.now();
-  const rpcUrl = options?.rpcUrl ?? CHAIN_97_ADDRESSES.FALLBACK_RPC_URL;
+  const primaryRpcUrl = await selectHealthyBscTestnetRpc(options?.rpcUrl);
+  const bscRpcCandidates = Array.from(
+    new Set([primaryRpcUrl, options?.rpcUrl, ...CHAIN_97_RPC_ROTATION].filter((u): u is string => Boolean(u))),
+  );
   const guestAccount = options?.guestPrivateKey ? privateKeyToAccount(options.guestPrivateKey) : null;
   const signerAddress = guestAccount?.address ?? options?.walletAddress ?? null;
 
@@ -493,23 +523,25 @@ export async function initializeBrowserZamaSdk(options?: {
     { bscTestnet: bscTestnetFhe },
     { createConfig: createViemConfig, ViemProvider },
     { web },
+    sepoliaRpcs,
   ] = await Promise.all([
     import("@zama-fhe/sdk"),
     import("@zama-fhe/sdk/chains"),
     import("@zama-fhe/sdk/viem"),
     import("@zama-fhe/sdk/web"),
+    selectHealthySepoliaRpcs(),
   ]);
 
   const relayerUrl = options?.relayerUrl?.trim() || bscTestnetFhe.relayerUrl;
-  const publicClient = getPublicTestnetClient(rpcUrl);
 
-  const buildSdkInstance = (sepoliaRpc: string, cachedKeyBytes?: unknown) => {
+  const buildSdkInstance = (bscRpc: string, sepoliaRpc: string, cachedKeyBytes?: unknown) => {
+    const publicClient = getPublicTestnetClient(bscRpc);
     const baseKeyVerif = (bscTestnetFhe as unknown as {
       keyVerification?: { chain?: Record<string, unknown> };
     }).keyVerification;
     const fheChain = {
       ...bscTestnetFhe,
-      network: rpcUrl,
+      network: bscRpc,
       relayerUrl,
       ...(baseKeyVerif?.chain
         ? {
@@ -535,7 +567,7 @@ export async function initializeBrowserZamaSdk(options?: {
       const walletClient = createWalletClient({
         account: guestAccount,
         chain: bscTestnet,
-        transport: http(rpcUrl, { timeout: 15_000, retryCount: 2 }),
+        transport: fallback(bscRpcCandidates.map((u) => http(u, { timeout: 12_000, retryCount: 1 }))),
       });
       return new ZamaSDK(
         createViemConfig({
@@ -587,17 +619,26 @@ export async function initializeBrowserZamaSdk(options?: {
   let usedCachedKey = false;
   let lastError: unknown = null;
 
-  // Attempt 1: cached key bytes (if present) across Sepolia RPC failover list
-  const attempts: Array<{ useCache: boolean; sepoliaRpc: string }> = [];
+  // Attempt rotation: cached key first on healthy primary RPC, then rotate BSC + Sepolia RPCs
+  const attempts: Array<{ useCache: boolean; bscRpc: string; sepoliaRpc: string }> = [];
   if (hasValidCache) {
-    attempts.push({ useCache: true, sepoliaRpc: SEPOLIA_KEY_VERIFICATION_RPCS[0] });
+    attempts.push({ useCache: true, bscRpc: bscRpcCandidates[0], sepoliaRpc: sepoliaRpcs[0] });
   }
-  for (const sepoliaRpc of SEPOLIA_KEY_VERIFICATION_RPCS) {
-    attempts.push({ useCache: false, sepoliaRpc });
+  const maxPairs = Math.max(bscRpcCandidates.length, sepoliaRpcs.length);
+  for (let i = 0; i < maxPairs; i += 1) {
+    attempts.push({
+      useCache: false,
+      bscRpc: bscRpcCandidates[i % bscRpcCandidates.length],
+      sepoliaRpc: sepoliaRpcs[i % sepoliaRpcs.length],
+    });
   }
 
   for (const attempt of attempts) {
-    const candidate = buildSdkInstance(attempt.sepoliaRpc, attempt.useCache ? cached?.keyBytes : undefined);
+    const candidate = buildSdkInstance(
+      attempt.bscRpc,
+      attempt.sepoliaRpc,
+      attempt.useCache ? cached?.keyBytes : undefined,
+    );
     try {
       const keyBytes = await Promise.race([
         candidate.relayer.fetchFheEncryptionKeyBytes(),

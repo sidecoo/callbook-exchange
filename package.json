@@ -6,6 +6,7 @@
   "description": "Admin-free, oracle-free continuous two-sided confidential batch exchange on BNB Smart Chain powered by Zama FHEVM and ERC-7984.",
   "scripts": {
     "verify:live": "node scripts/verify-live.mjs",
+    "break-in:all": "node scripts/break-in-all.mjs",
     "test:web": "npm --prefix apps/web test",
     "build:web": "npm --prefix apps/web run build",
     "test:keeper": "npm --prefix keeper test",
