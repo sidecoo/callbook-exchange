@@ -5,7 +5,7 @@
 - Web Terminal (static CF Pages frontend + optional Chain-97 guest gas faucet worker): https://callbook.sidecoo.com
 - Optional Chain-97 Guest Gas Faucet Worker: https://callbook-faucet.sidecoo.com/health
 - Agent Skill Instructions: https://callbook.sidecoo.com/skill.md
-- Demo Video: https://youtu.be/y6HipREjQpE
+- Demo Video: https://youtu.be/NHmp1kEdpEc
 - Break-In 2.0 Audit (888 sealed handles / 0 opened + 78/78 public control fields): https://github.com/sidecoo/callbook-exchange/blob/main/docs/BREAKIN.md
 - Forensic Trace Report: https://github.com/sidecoo/callbook-exchange/blob/main/docs/FORENSIC-TRACE-REPORT.md
 - Mainnet Readiness & Live Chain-56 Ledger: https://github.com/sidecoo/callbook-exchange/blob/main/docs/MAINNET-READINESS.md · https://github.com/sidecoo/callbook-exchange/blob/main/docs/live-v7-bsc-mainnet-chain56.json

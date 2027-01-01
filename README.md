@@ -4,7 +4,7 @@
 
 **Callbook Exchange** runs admin-free, oracle-free **60-second sealed uniform-price batch auctions** on BNB Smart Chain (**Zama Developer Program Season 6** · Zama FHEVM + ERC-7984 `cWBNB` / `cUSDCMock`). Order sizes (`q`), limit prices (`L`), and non-boundary book depth stay encrypted on-chain through matching; matched orders clear at one uniform price with zero dust, hiding pre-clearing order intent and neutralizing intra-batch ordering priority.
 
-[Live Terminal](https://callbook.sidecoo.com) · [Demo Video](https://youtu.be/y6HipREjQpE) · [GitHub](https://github.com/sidecoo/callbook-exchange) · [Break-In 2.0 Audit (888 Sealed / 0 Opened)](docs/BREAKIN.md) · [Forensic Trace Report](docs/FORENSIC-TRACE-REPORT.md) · [Agent Docs (`/skill.md`)](https://callbook.sidecoo.com/skill.md) · [`/llms.txt`](https://callbook.sidecoo.com/llms.txt) · [Zama Stack](docs/ZAMA_INTEGRATION.md) · [BSC Mainnet (Chain 56) Live Proof](docs/MAINNET-READINESS.md) · [Academic Benchmarks & 72h BSC Data](docs/ACADEMIC-BENCHMARKS.md) · [Upstream `fhevm-lint` Issue](docs/UPSTREAM-ZAMA-FHEVM-ISSUE.md) · [CI](.github/workflows/ci.yml) · [MIT License](LICENSE) · *Unaudited Software · Live Settlement on Chain 97 + Live Base Contracts & `depositAndWrap` Proof on Chain 56 · Team [`sidecoo`](https://sidecoo.com) (Binance Agent ID #8 / Pioneer #3)*
+[Live Terminal](https://callbook.sidecoo.com) · [Demo Video](https://youtu.be/NHmp1kEdpEc) · [GitHub](https://github.com/sidecoo/callbook-exchange) · [Break-In 2.0 Audit (888 Sealed / 0 Opened)](docs/BREAKIN.md) · [Forensic Trace Report](docs/FORENSIC-TRACE-REPORT.md) · [Agent Docs (`/skill.md`)](https://callbook.sidecoo.com/skill.md) · [`/llms.txt`](https://callbook.sidecoo.com/llms.txt) · [Zama Stack](docs/ZAMA_INTEGRATION.md) · [BSC Mainnet (Chain 56) Live Proof](docs/MAINNET-READINESS.md) · [Academic Benchmarks & 72h BSC Data](docs/ACADEMIC-BENCHMARKS.md) · [Upstream `fhevm-lint` Issue](docs/UPSTREAM-ZAMA-FHEVM-ISSUE.md) · [CI](.github/workflows/ci.yml) · [MIT License](LICENSE) · *Unaudited Software · Live Settlement on Chain 97 + Live Base Contracts & `depositAndWrap` Proof on Chain 56 · Team [`sidecoo`](https://sidecoo.com) (Binance Agent ID #8 / Pioneer #3)*
 
 ---
 
@@ -17,7 +17,7 @@
 2. **One-Command Live Chain-97 + Chain-56 Audits (`npm run verify:live` & `npm run break-in:all`)**
    - `npm run verify:live`: zero-dependency, zero-wallet read-only verification (`34/34`) covering live Chain-97 bytecode (`K=32`, 60s), Sourcify `6/6` (+ BscScan Testnet `6/6` dual-verified), `CallbookComplianceAttester` v2 immutable `MARKET` binding, 8-probe `BNB_ACL_HOST` isolation, rolling price-ladder anchor batches (`#13/#15/#17`), dynamic v6 batches (`#20/#22`), `484 B` calldata invariant, **faucet / keeper / demo-MM gas reserve threshold alerts**, Zama Relayer v2 KMS decryption, **and live BSC Mainnet (Chain 56) Zama FHEVM base deployment (`4/4` Sourcify verified, `protocolId=1`, live `depositAndWrap(0.0001 BNB)` tx receipt & `ACL.isAllowed`, and Chain-56 `HCULimit` 20M/5M)**.
    - `npm run break-in:all`: exhaustive live probe across **all 888 unique sealed order handles (95 orders) -> 0 opened** on both `BNB_ACL_HOST` and Zama Relayer v2 (`18/18` chunks `HTTP 400 not_allowed_on_host_acl`), paired with a **positive control group of 78/78 settled clearing fields (13 batches × 6 fields) -> 100% bit-exact readable**.
-3. **Watch Demo Walkthrough** — [https://youtu.be/y6HipREjQpE](https://youtu.be/y6HipREjQpE).
+3. **Watch Demo Walkthrough** — [https://youtu.be/NHmp1kEdpEc](https://youtu.be/NHmp1kEdpEc).
 
 ---
 
