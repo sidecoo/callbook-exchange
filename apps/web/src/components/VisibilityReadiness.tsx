@@ -316,9 +316,21 @@ export function VisibilityReadiness({
       <section className="panel" aria-label="Mainnet readiness comparison">
         <div className="panel-head">
           <div>
-            <h2>Mainnet Readiness Matrix (BSC Mainnet Chain 56)</h2>
+            <h2>Mainnet Readiness Matrix &amp; Live BSC Mainnet (Chain 56) Base Proof</h2>
             <p className="panel-subcopy">
-              Deploying to BSC Mainnet is <strong>not</strong> a one-line address swap. Engineering properties already verified on local FHEVM and live Chain 97 settlements are separated strictly from external chain 56 prerequisites.
+              Deploying a production trading market to BSC Mainnet is <strong>not</strong> a one-line address swap.
+              Base contracts (<code>Clearing</code>, <code>Orders</code>, <code>ConfidentialWBNB</code>,{" "}
+              <code>TwoSidedMarket</code> impl) are already live and 4/4 Sourcify-verified on Chain 56 with a real{" "}
+              <a
+                href="https://bscscan.com/tx/0x58d3ce76d696668a40e5f707470d1742c37553d17b7e615030156df3af5c7f17"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="footer-link mono"
+              >
+                depositAndWrap(0.0001 BNB) ↗
+              </a>{" "}
+              proof against Zama&apos;s live Chain-56 host stack, while <code>MarketFactory</code> remains fail-closed
+              pending Zama&apos;s public BNB Mainnet Relayer launch and official <code>QUOTE_TOKEN</code>.
             </p>
           </div>
         </div>
@@ -384,14 +396,29 @@ export function VisibilityReadiness({
                     <td>{a.asset}</td>
                     <td className="mono" title={a.address}>
                       {a.address.startsWith("0x") ? (
-                        <a
-                          href={`${explorerBase}/address/${a.address}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="footer-link"
-                        >
-                          {shortenHash(a.address, 10, 8)}
-                        </a>
+                        <>
+                          <a
+                            href={`${explorerBase}/address/${a.address}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="footer-link"
+                          >
+                            {shortenHash(a.address, 10, 8)} ↗
+                          </a>
+                          {a.sourcifyUrl && (
+                            <>
+                              {" · "}
+                              <a
+                                href={a.sourcifyUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="footer-link"
+                              >
+                                Sourcify ↗
+                              </a>
+                            </>
+                          )}
+                        </>
                       ) : (
                         a.address
                       )}

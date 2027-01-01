@@ -959,6 +959,10 @@ export function GuestTradeSandbox({
               </strong>
             </span>
             <span>·</span>
+            <a href="#bsc-mainnet-proof" className="footer-link mono">
+              BSC Mainnet (56) Live 4/4 Sourcify &darr;
+            </a>
+            <span>·</span>
             <button type="button" className="link-inline-btn mono" onClick={onJumpToProofs}>
               8-Probe ACL &amp; Proofs ↗
             </button>

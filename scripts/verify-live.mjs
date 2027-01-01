@@ -28,6 +28,14 @@ const RPC_URLS = [
   "https://bsc-testnet-rpc.publicnode.com",
 ].filter(Boolean);
 
+const MAINNET_RPC_URLS = [
+  process.env.BSC_MAINNET_RPC_URL,
+  "https://bsc-dataseed.bnbchain.org",
+  "https://bsc-rpc.publicnode.com",
+  "https://bsc-dataseed1.defibit.io",
+  "https://bsc-dataseed1.ninicoin.io",
+].filter(Boolean);
+
 const RELAYER_URL = (process.env.ZAMA_RELAYER_URL || "https://relayer.testnet.zama.org").replace(/\/$/, "");
 const FAUCET_HEALTH_URL = (process.env.GUEST_FAUCET_HEALTH_URL || "https://callbook-faucet.sidecoo.com/health").trim();
 const KEEPER_HEALTH_URL = process.env.KEEPER_HEALTH_URL?.trim() || "";
@@ -68,6 +76,22 @@ const ADDR = {
   Order5Stranger: "0x10C25228C0c1985D7cCAfd316AAacc709265D9FA",
 };
 
+const CHAIN56 = {
+  ClearingLibrary: "0x4A8535B6B889F232a15049FE550B79c085032494",
+  OrdersLibrary: "0x2F5E5eC0241a5269a1DAA32423005858BE58d912",
+  ConfidentialWBNB: "0xCd2a1B3800Daa5aBBF71CfecEbe75Ed6d68cce4a",
+  TwoSidedMarketImpl: "0x7bc338D90Fb28d43ae1D6Fe8a9618809dAD245a0",
+  OfficialWBNB: "0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c",
+  ZamaACL: "0xf54F39596A0CADd7b6f3611053e710CC334f5bc9",
+  ZamaExecutor: "0x2bD8708Aab9DE5D65f52E351893878e4D6a0db25",
+  ZamaKMSVerifier: "0x38956e8Cf7Fd93C1EC70740b14Ba81CB75cFa06F",
+  ZamaHCULimit: "0x583C297C7A03F2Ed75fA66116CE4765CCe5A4A27",
+  Deployer: "0x6cF92ad49e62FB38fFE30491ca3b67Cfa44C9c38",
+  Stranger: "0x000000000000000000000000000000000000dEaD",
+  DepositAndWrapTx: "0x58d3ce76d696668a40e5f707470d1742c37553d17b7e615030156df3af5c7f17",
+  MintedHandle: "0x9beff4dd8c799be2b4fcf61b07600510521e0b6d37ff00000000000000380500",
+};
+
 const ORDER5_FILL_HANDLE = "0x08d993163bb6d516b97db6d4ae966361be3d10da76ff00000000000000610500";
 const ORDER5_BEST_EXEC_HANDLE = "0x076cc18efe0081af6271dad0fa2021640b181e6391ff00000000000000610000";
 const BATCH3_HANDLES = [
@@ -97,6 +121,17 @@ const SEL = {
   isConfidentialTokenValid: "0xda7c231d", // isConfidentialTokenValid(address)
   getCurrentKmsContextId: "0x976f3eb9", // getCurrentKmsContextId()
   MARKET: "0xf46f16c2", // MARKET()
+  confidentialProtocolId: "0x8927b030", // confidentialProtocolId()
+  underlying: "0x6f307dc3", // underlying()
+  decimals: "0x313ce567", // decimals()
+  rate: "0x2c4e722e", // rate()
+  confidentialBalanceOf: "0x344ff101", // confidentialBalanceOf(address)
+  isAllowed: "0x82027b6d", // isAllowed(bytes32,address)
+  paused: "0x5c975abb", // paused()
+  getMaxHCUPerTx: "0xc13c1971", // getMaxHCUPerTx()
+  getMaxHCUDepthPerTx: "0x1e24aa49", // getMaxHCUDepthPerTx()
+  getThreshold: "0xe75235b8", // getThreshold()
+  balanceOf: "0x70a08231", // balanceOf(address)
 };
 
 const BATCH20_COUNTERPARTY_TXS = [
@@ -163,6 +198,34 @@ async function rpcCall(method, params, { requireNonNull = false } = {}) {
 
 async function ethCall(to, data) {
   return rpcCall("eth_call", [{ to, data }, "latest"]);
+}
+
+async function mainnetRpcCall(method, params, { requireNonNull = false } = {}) {
+  let lastErr;
+  for (const url of MAINNET_RPC_URLS) {
+    try {
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ jsonrpc: "2.0", id: rpcId++, method, params }),
+        signal: AbortSignal.timeout(15_000),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const json = await res.json();
+      if (json.error) throw new Error(json.error.message || JSON.stringify(json.error));
+      if (requireNonNull && (json.result === null || json.result === undefined)) {
+        throw new Error(`null result from ${url}`);
+      }
+      return json.result;
+    } catch (err) {
+      lastErr = err;
+    }
+  }
+  throw new Error(`All BSC Mainnet RPCs failed for ${method}: ${lastErr?.message || lastErr}`);
+}
+
+async function mainnetEthCall(to, data) {
+  return mainnetRpcCall("eth_call", [{ to, data }, "latest"]);
 }
 
 const results = [];
@@ -543,6 +606,113 @@ async function main() {
     if (!Array.isArray(evidence) || evidence.length < 15) throw new Error("evidence.json incomplete");
     if (!Array.isArray(visibility.facts) || visibility.facts.length !== 10) throw new Error("visibility.json incomplete");
     return `Goldsky zama.decrypted_transfers ok, ${evidence.length} evidence entries, ${visibility.facts.length}x${visibility.actors.length} visibility matrix`;
+  });
+
+  // 11. BSC Mainnet (Chain 56) Live Zama FHEVM Deployment & depositAndWrap Proof
+  await check("BSC Mainnet (Chain 56) Live Zama Host Stack (ACL v0.5.0, KMS 7/13, HCULimit 20M/5M)", async () => {
+    const [pausedHex, maxTxHex, maxDepthHex, thresholdHex] = await Promise.all([
+      mainnetEthCall(CHAIN56.ZamaACL, SEL.paused),
+      mainnetEthCall(CHAIN56.ZamaHCULimit, SEL.getMaxHCUPerTx),
+      mainnetEthCall(CHAIN56.ZamaHCULimit, SEL.getMaxHCUDepthPerTx),
+      mainnetEthCall(CHAIN56.ZamaKMSVerifier, SEL.getThreshold),
+    ]);
+    const aclPaused = readWord(pausedHex, 0) !== 0n;
+    const maxTxHcu = Number(readWord(maxTxHex, 0));
+    const maxDepthHcu = Number(readWord(maxDepthHex, 0));
+    const kmsThreshold = Number(readWord(thresholdHex, 0));
+    if (aclPaused) throw new Error("Chain-56 Zama ACL is paused");
+    if (maxTxHcu !== 20_000_000 || maxDepthHcu !== 5_000_000) {
+      throw new Error(`Unexpected Chain-56 HCULimit: maxTx=${maxTxHcu}, maxDepth=${maxDepthHcu}`);
+    }
+    if (kmsThreshold < 1) throw new Error(`Invalid Chain-56 KMS threshold: ${kmsThreshold}`);
+    return `ACL paused=false, KMS threshold=${kmsThreshold}, HCULimit=${maxTxHcu.toLocaleString()} tx / ${maxDepthHcu.toLocaleString()} depth`;
+  });
+
+  await check("BSC Mainnet (Chain 56) Live Deployed Contracts (cWBNB protocolId=1, underlying=WBNB, Impl protocolId=1)", async () => {
+    const [codeClearing, codeOrders, codeCWbnb, codeImpl, cwProtoHex, implProtoHex, underlyingHex, decHex, rateHex] =
+      await Promise.all([
+        mainnetRpcCall("eth_getCode", [CHAIN56.ClearingLibrary, "latest"]),
+        mainnetRpcCall("eth_getCode", [CHAIN56.OrdersLibrary, "latest"]),
+        mainnetRpcCall("eth_getCode", [CHAIN56.ConfidentialWBNB, "latest"]),
+        mainnetRpcCall("eth_getCode", [CHAIN56.TwoSidedMarketImpl, "latest"]),
+        mainnetEthCall(CHAIN56.ConfidentialWBNB, SEL.confidentialProtocolId),
+        mainnetEthCall(CHAIN56.TwoSidedMarketImpl, SEL.confidentialProtocolId),
+        mainnetEthCall(CHAIN56.ConfidentialWBNB, SEL.underlying),
+        mainnetEthCall(CHAIN56.ConfidentialWBNB, SEL.decimals),
+        mainnetEthCall(CHAIN56.ConfidentialWBNB, SEL.rate),
+      ]);
+    for (const [label, code] of [
+      ["Clearing", codeClearing],
+      ["Orders", codeOrders],
+      ["ConfidentialWBNB", codeCWbnb],
+      ["TwoSidedMarketImpl", codeImpl],
+    ]) {
+      if (!code || code === "0x" || code.length < 10) throw new Error(`Chain-56 ${label} missing bytecode`);
+    }
+    const cwProto = Number(readWord(cwProtoHex, 0));
+    const implProto = Number(readWord(implProtoHex, 0));
+    const underlying = readAddressWord(underlyingHex, 0);
+    const decimals = Number(readWord(decHex, 0));
+    const rate = readWord(rateHex, 0);
+    if (cwProto !== 1 || implProto !== 1) throw new Error(`Expected protocolId=1, got cWBNB=${cwProto}, impl=${implProto}`);
+    if (underlying !== CHAIN56.OfficialWBNB.toLowerCase()) throw new Error(`Unexpected underlying ${underlying}`);
+    if (decimals !== 6 || rate !== 1_000_000_000_000n) throw new Error(`Unexpected decimals=${decimals} rate=${rate}`);
+    return `4/4 live bytecodes, cWBNB=${CHAIN56.ConfidentialWBNB.slice(0, 10)}... (protocolId=1, underlying=WBNB, rate=1e12), Impl=${CHAIN56.TwoSidedMarketImpl.slice(0, 10)}... (protocolId=1)`;
+  });
+
+  await check("BSC Mainnet (Chain 56) Live depositAndWrap(0.0001 BNB) Receipt, WBNB Backing & Zama ACL Proof", async () => {
+    const [rcpt, balHandleHex, wbnbBalHex] = await Promise.all([
+      mainnetRpcCall("eth_getTransactionReceipt", [CHAIN56.DepositAndWrapTx], { requireNonNull: true }),
+      mainnetEthCall(CHAIN56.ConfidentialWBNB, SEL.confidentialBalanceOf + padAddr(CHAIN56.Deployer)),
+      mainnetEthCall(CHAIN56.OfficialWBNB, SEL.balanceOf + padAddr(CHAIN56.ConfidentialWBNB)),
+    ]);
+    if (rcpt?.status !== "0x1") throw new Error(`depositAndWrap tx status=${rcpt?.status}`);
+    const balHandle = balHandleHex.toLowerCase();
+    if (balHandle !== CHAIN56.MintedHandle.toLowerCase()) {
+      throw new Error(`Unexpected Chain-56 minted handle ${balHandle}`);
+    }
+    const wbnbWei = readWord(wbnbBalHex, 0);
+    if (wbnbWei < 100_000_000_000_000n) throw new Error(`WBNB backing too low: ${wbnbWei}`);
+
+    const [isAllowedDeployerHex, persistDeployerHex, persistCWbnbHex, persistStrangerHex] = await Promise.all([
+      mainnetEthCall(CHAIN56.ZamaACL, SEL.isAllowed + padBytes32(balHandle) + padAddr(CHAIN56.Deployer)),
+      mainnetEthCall(CHAIN56.ZamaACL, SEL.persistAllowed + padBytes32(balHandle) + padAddr(CHAIN56.Deployer)),
+      mainnetEthCall(CHAIN56.ZamaACL, SEL.persistAllowed + padBytes32(balHandle) + padAddr(CHAIN56.ConfidentialWBNB)),
+      mainnetEthCall(CHAIN56.ZamaACL, SEL.persistAllowed + padBytes32(balHandle) + padAddr(CHAIN56.Stranger)),
+    ]);
+    const isAllowedDeployer = readWord(isAllowedDeployerHex, 0) === 1n;
+    const persistDeployer = readWord(persistDeployerHex, 0) === 1n;
+    const persistCWbnb = readWord(persistCWbnbHex, 0) === 1n;
+    const persistStranger = readWord(persistStrangerHex, 0) === 1n;
+    if (!isAllowedDeployer || !persistDeployer || !persistCWbnb || persistStranger) {
+      throw new Error(
+        `Unexpected Chain-56 ACL: isAllowed=${isAllowedDeployer}, persistDeployer=${persistDeployer}, persistCWbnb=${persistCWbnb}, stranger=${persistStranger}`
+      );
+    }
+    const blockNum = parseInt(rcpt.blockNumber, 16);
+    const gasUsed = parseInt(rcpt.gasUsed, 16);
+    return `tx=0x1 (block ${blockNum}, gas ${gasUsed.toLocaleString()}), handle=${balHandle.slice(0, 12)}...${balHandle.slice(-6)}, ACL.isAllowed(deployer)=true, stranger=false, WBNB=${wbnbWei} wei`;
+  });
+
+  await check("Sourcify Chain-56 4/4 BSC Mainnet Contract Verification", async () => {
+    const targets = [
+      ["Clearing", CHAIN56.ClearingLibrary],
+      ["Orders", CHAIN56.OrdersLibrary],
+      ["ConfidentialWBNB", CHAIN56.ConfidentialWBNB],
+      ["TwoSidedMarketImpl", CHAIN56.TwoSidedMarketImpl],
+    ];
+    const matches = [];
+    for (const [label, addr] of targets) {
+      const v2 = await fetch(`https://sourcify.dev/server/v2/contract/56/${addr}`, {
+        signal: AbortSignal.timeout(12_000),
+      });
+      if (!v2.ok) throw new Error(`Chain-56 ${label} (${addr}) Sourcify HTTP ${v2.status}`);
+      const data = await v2.json();
+      const matchType = data.match || data.runtimeMatch;
+      if (!matchType) throw new Error(`Chain-56 ${label} (${addr}) not verified on Sourcify`);
+      matches.push(`${label}:${matchType}`);
+    }
+    return `4/4 verified (${matches.join(", ")})`;
   });
 
   const passed = results.filter((r) => r.pass).length;

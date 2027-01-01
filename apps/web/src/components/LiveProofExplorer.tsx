@@ -353,9 +353,19 @@ export function LiveProofExplorer(_props: LiveProofExplorerProps = {}) {
             </div>
           </div>
           <div className="kpi-card">
-            <div className="muted-label">Verified Chain-97 Contracts</div>
-            <div className="metric-lg">6/6 Dual-Verified</div>
-            <div className="muted-inline">Sourcify (4 exact_match + 2 match) &amp; BscScan Testnet (+ EIP-1167 proxy)</div>
+            <div className="muted-label">Verified Contracts (Chain 97 + Chain 56)</div>
+            <div className="metric-lg">6/6 + 4/4 Live</div>
+            <div className="muted-inline">
+              Chain 97 dual-verified (Sourcify + BscScan) &amp;{" "}
+              <a
+                href="https://bscscan.com/tx/0x58d3ce76d696668a40e5f707470d1742c37553d17b7e615030156df3af5c7f17"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="footer-link"
+              >
+                BSC Mainnet 4/4 Sourcify + depositAndWrap ↗
+              </a>
+            </div>
           </div>
           <div className="kpi-card">
             <div className="muted-label">Transfer Shape Invariant</div>

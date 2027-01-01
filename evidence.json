@@ -231,5 +231,12 @@
     "ref": "contracts/script/DeployBscMainnet.s.sol",
     "what": "Live BSC Mainnet (Chain 56) Foundry fork verification against Zama Protocol Chain-56 host contracts (blocks #142,761,146 & #142,761,520, $0 mainnet spend): verified live ACL v0.5.0 (paused=false), FHEVMExecutor v0.6.0, KMSVerifier v0.4.0 (7/13 signers), HCULimit v0.5.0 (20M HCU/tx, 5M depth/tx), and InputVerifier v0.2.0; dry-ran DeployBscMainnet.s.sol (12,445,152 total script gas = 0.000622 BNB at 0.05 gwei) and passed MainnetForkTest (ConfidentialWBNB over official WBNB 0xbb4C...095c + depositAndWrap(0.0001 BNB) 375,210 gas + Clearing + Orders + MarketFactory + TwoSidedMarket clone + CallbookComplianceAttester, protocolId=1); documented in docs/MAINNET-READINESS.md",
     "at": "2027-01-01T13:43:48Z"
+  },
+  {
+    "kind": "deploy",
+    "chain": "bsc-mainnet",
+    "ref": "0x58d3ce76d696668a40e5f707470d1742c37553d17b7e615030156df3af5c7f17",
+    "what": "Live BSC Mainnet (Chain 56) Zama FHEVM base deployment + live depositAndWrap(0.0001 BNB) proof (blocks #142,767,336-#142,767,351, total gas 9,340,033 @ 0.06 gwei = 0.000560 BNB): deployed & 4/4 Sourcify-verified Clearing (0x4A85...2494, CREATE2 same addr as Chain 97), Orders (0x2F5E...d912, CREATE2), ConfidentialWBNB (0xCd2a...ce4a, protocolId=1, underlying=official WBNB 0xbb4C...095c, rate=1e12), and TwoSidedMarket impl (0x7bc3...45a0, protocolId=1); live depositAndWrap(0.0001 BNB) (block #142,767,347, gas 362,920) minted live Chain-56 euint64 handle 0x9beff4dd...00380500 with live Chain-56 ACL v0.5.0 isAllowed(deployer)=true, persistAllowed(cWBNB)=true, persistAllowed(stranger)=false, and HCULimit v0.5.0 20M/5M; MarketFactory kept fail-closed pending official Zama cUSDT/cUSDC and Zama Mainnet Relayer API key (relayer.mainnet.zama.org HTTP 403, requested via developer@zama.org); recorded in docs/live-v7-bsc-mainnet-chain56.json",
+    "at": "2027-01-01T14:27:15Z"
   }
 ]

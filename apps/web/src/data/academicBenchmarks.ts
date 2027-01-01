@@ -266,7 +266,7 @@ export const CALLBOOK_ARCHITECTURE_SPECS: readonly ArchitectureSpecRow[] = [
   },
   {
     dimension: "Calldata Privacy & Verification",
-    callbookSpec: "484 B constant calldata · 20/20 unique CSPRNG input handles · 6/6 dual-verified contracts",
-    verificationEvidence: "Batches #11/#20/#22 forensic trace + Sourcify (6/6) & BscScan Testnet (6/6 + proxy)",
+    callbookSpec: "484 B constant calldata · 20/20 unique CSPRNG input handles · 6/6 Chain-97 + 4/4 live Chain-56 verified",
+    verificationEvidence: "Batches #11/#20/#22 forensic trace + Chain-97 (6/6 dual) & BSC Mainnet Chain-56 (4/4 Sourcify + live depositAndWrap)",
   },
 ] as const;

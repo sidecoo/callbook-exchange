@@ -3,6 +3,7 @@ import {
   BSC_MAINNET_SANDWICH_CASE,
   CALLBOOK_ARCHITECTURE_SPECS,
 } from "../data/academicBenchmarks";
+import { CHAIN_56_LIVE_DEPLOYMENT } from "../data/readiness";
 import { shortenHash } from "../lib/ladder";
 
 /**
@@ -16,6 +17,8 @@ import { shortenHash } from "../lib/ladder";
 export function ArchitectureProofBand() {
   const sw = BSC_MAINNET_SANDWICH_CASE;
   const mainnetExplorer = CHAIN_56_ADDRESSES.EXPLORER_URL;
+  const live56 = CHAIN_56_LIVE_DEPLOYMENT;
+  const wrap56 = live56.depositAndWrapProof;
 
   return (
     <section
@@ -173,6 +176,122 @@ export function ArchitectureProofBand() {
           </div>
         </article>
       </div>
+
+      {/* LIVE BSC MAINNET (CHAIN 56) ZAMA FHEVM DEPLOYMENT & depositAndWrap PROOF */}
+      <article
+        id="bsc-mainnet-proof"
+        className="mainnet-live-card"
+        aria-label="BSC Mainnet Chain 56 live Zama FHEVM deployment and depositAndWrap proof"
+      >
+        <div className="crack-card-head">
+          <div>
+            <span className="badge badge-bid mono">
+              LIVE ON BSC MAINNET (CHAIN 56) · 4/4 SOURCIFY VERIFIED · ZAMA PROTOCOL ID {live56.protocolId}
+            </span>
+            <h3 style={{ marginTop: "6px" }}>
+              BSC Mainnet (Chain 56) Zama FHEVM Base Deployment &amp; Live <code>depositAndWrap</code> Proof
+            </h3>
+            <p className="panel-subcopy">
+              Deployed directly on BNB Smart Chain Mainnet (blocks <code>{live56.blockRange}</code>,{" "}
+              <code>{live56.totalGasUsed.toLocaleString()}</code> gas @ {live56.gasPriceGwei} gwei ={" "}
+              <code>{live56.gasCostBnb}</code>) against Zama&apos;s live Chain-56{" "}
+              <code>{live56.zamaHostStack.acl.version}</code>,{" "}
+              <code>{live56.zamaHostStack.executor.version}</code>,{" "}
+              <code>{live56.zamaHostStack.kmsVerifier.version}</code> ({live56.zamaHostStack.kmsVerifier.quorum} quorum),
+              and <code>{live56.zamaHostStack.hcuLimit.version}</code> (20M/5M).
+            </p>
+          </div>
+          <a
+            href={wrap56.bscscanUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="btn btn-secondary btn-sm mono"
+          >
+            Live depositAndWrap Tx ↗
+          </a>
+        </div>
+
+        <div className="mainnet-wrap-strip mono">
+          <div>
+            <span className="muted-label">Live depositAndWrap(0.0001 BNB)</span>
+            <a
+              href={wrap56.bscscanUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="footer-link"
+            >
+              {shortenHash(wrap56.txHash, 10, 8)} ↗
+            </a>
+            <span className="muted-inline">
+              Block #{wrap56.blockNumber.toLocaleString()} · {wrap56.gasUsed.toLocaleString()} gas
+            </span>
+          </div>
+          <div>
+            <span className="muted-label">Minted Chain-56 euint64 Handle</span>
+            <strong className="text-bid" title={wrap56.mintedHandle}>
+              {shortenHash(wrap56.mintedHandle, 12, 8)}
+            </strong>
+            <span className="muted-inline">Underlying: Official WBNB ({shortenHash(live56.underlyingWbnb, 6, 4)})</span>
+          </div>
+          <div>
+            <span className="muted-label">Live Chain-56 ACL v0.5.0 Verdict</span>
+            <strong className="text-bid">isAllowed(deployer) = true</strong>
+            <span className="muted-inline">cWBNB = true · stranger = false (ACL denied)</span>
+          </div>
+          <div>
+            <span className="muted-label">Chain-56 HCULimit &amp; Protocol ID</span>
+            <strong>protocolId = 1 · 20M / 5M</strong>
+            <span className="muted-inline">Re-verified on every npm run verify:live</span>
+          </div>
+        </div>
+
+        <div className="mainnet-contracts-grid mono">
+          {live56.contracts.map((c) => (
+            <div key={c.address} className="mainnet-contract-tile">
+              <div className="mainnet-contract-top">
+                <strong>{c.name}</strong>
+                <span className="badge badge-bid">Sourcify {c.sourcifyMatch}</span>
+              </div>
+              <div className="mainnet-contract-addr" title={c.address}>
+                {shortenHash(c.address, 10, 8)} · Block #{c.blockNumber.toLocaleString()}
+              </div>
+              <div className="muted-inline">{c.role}</div>
+              <div className="mainnet-contract-links">
+                <a
+                  href={c.bscscanUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="footer-link"
+                >
+                  BscScan ↗
+                </a>
+                <span>·</span>
+                <a
+                  href={c.sourcifyUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="footer-link"
+                >
+                  Sourcify ↗
+                </a>
+                <span>·</span>
+                <a
+                  href={`${mainnetExplorer}/tx/${c.deployTx}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="footer-link"
+                >
+                  Deploy Tx ↗
+                </a>
+              </div>
+            </div>
+          ))}
+        </div>
+
+        <p className="banner-disclosure" style={{ marginTop: "0.5rem" }}>
+          <strong>Honest Mainnet Scope:</strong> {live56.honestScopeNote}
+        </p>
+      </article>
     </section>
   );
 }

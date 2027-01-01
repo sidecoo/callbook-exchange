@@ -1,0 +1,128 @@
+{
+  "generatedAt": "2027-01-01T14:29:30Z",
+  "chainId": 56,
+  "network": "BSC Mainnet (BNB Smart Chain)",
+  "zamaProtocolId": 1,
+  "deployer": "0x6cF92ad49e62FB38fFE30491ca3b67Cfa44C9c38",
+  "honestScope": {
+    "zamaPublicMainnetAnnounced": false,
+    "mainnetRelayerStatus": "HTTP 403 Unauthorized (Missing or invalid Zama API key) at https://relayer.mainnet.zama.org/v2/public-decrypt",
+    "relayerAccessRequest": "Submitted launch-partner API key request to developer@zama.org",
+    "marketFactoryStatus": "Fail-closed (intentionally skipped until official Zama/issuer ERC-7984 cUSDT/cUSDC QUOTE_TOKEN is available; zero unaudited mainnet trading funds at risk)",
+    "whatThisProves": "Real live on-chain compatibility on BSC Mainnet (Chain 56) with Zama's live ACL v0.5.0, FHEVMExecutor v0.6.0, KMSVerifier v0.4.0 (7/13 quorum), HCULimit v0.5.0 (20M/5M), and official Mainnet WBNB via live ConfidentialWBNB.depositAndWrap(0.0001 BNB) minting a live Chain-56 euint64 handle."
+  },
+  "zamaChain56Host": {
+    "ACL": {
+      "address": "0xf54F39596A0CADd7b6f3611053e710CC334f5bc9",
+      "version": "ACL v0.5.0",
+      "paused": false
+    },
+    "FHEVMExecutor": {
+      "address": "0x2bD8708Aab9DE5D65f52E351893878e4D6a0db25",
+      "version": "FHEVMExecutor v0.6.0"
+    },
+    "KMSVerifier": {
+      "address": "0x38956e8Cf7Fd93C1EC70740b14Ba81CB75cFa06F",
+      "version": "KMSVerifier v0.4.0",
+      "threshold": 7,
+      "signersCount": 13
+    },
+    "HCULimit": {
+      "address": "0x583C297C7A03F2Ed75fA66116CE4765CCe5A4A27",
+      "version": "HCULimit v0.5.0",
+      "maxHCUPerTx": 20000000,
+      "maxHCUDepthPerTx": 5000000,
+      "globalHCUCapPerBlock": "281474976710655"
+    },
+    "InputVerifier": {
+      "address": "0x0F2F81FCE830d920B83fF67BA0b3CB2F1eD05104",
+      "version": "InputVerifier v0.2.0"
+    },
+    "officialWBNB": "0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c"
+  },
+  "deployedContracts": [
+    {
+      "name": "Clearing",
+      "role": "FHE Clearing Library (CREATE2, identical address to Chain 97)",
+      "address": "0x4A8535B6B889F232a15049FE550B79c085032494",
+      "deployTx": "0x8e1a8d1c6336682b2ee8c52e61c96fac38dd09335fd2170855f3186d7c8b14e0",
+      "blockNumber": 142767336,
+      "gasUsed": 1552136,
+      "effectiveGasPriceWei": "60000000",
+      "sourcifyMatch": "match",
+      "sourcifyUrl": "https://repo.sourcify.dev/56/0x4A8535B6B889F232a15049FE550B79c085032494",
+      "bscscanUrl": "https://bscscan.com/address/0x4A8535B6B889F232a15049FE550B79c085032494"
+    },
+    {
+      "name": "Orders",
+      "role": "FHE Orders Library (CREATE2, identical address to Chain 97)",
+      "address": "0x2F5E5eC0241a5269a1DAA32423005858BE58d912",
+      "deployTx": "0x5f7744bf5e0b52e672b7dd8f406161d6d91612b0dc284e33c33305eab880bfa9",
+      "blockNumber": 142767340,
+      "gasUsed": 1815552,
+      "effectiveGasPriceWei": "60000000",
+      "sourcifyMatch": "match",
+      "sourcifyUrl": "https://repo.sourcify.dev/56/0x2F5E5eC0241a5269a1DAA32423005858BE58d912",
+      "bscscanUrl": "https://bscscan.com/address/0x2F5E5eC0241a5269a1DAA32423005858BE58d912"
+    },
+    {
+      "name": "ConfidentialWBNB",
+      "role": "Unmodified OZ ERC7984ERC20Wrapper v0.5.3 + depositAndWrap over Official Mainnet WBNB",
+      "address": "0xCd2a1B3800Daa5aBBF71CfecEbe75Ed6d68cce4a",
+      "deployTx": "0xbd7e93cd0b43cc0f0be483016b25e76146ee7d0010bc527db9aa0a0491388a8d",
+      "blockNumber": 142767343,
+      "gasUsed": 2615485,
+      "effectiveGasPriceWei": "60000000",
+      "confidentialProtocolId": 1,
+      "underlying": "0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c",
+      "decimals": 6,
+      "rate": "1000000000000",
+      "sourcifyMatch": "match",
+      "sourcifyUrl": "https://repo.sourcify.dev/56/0xCd2a1B3800Daa5aBBF71CfecEbe75Ed6d68cce4a",
+      "bscscanUrl": "https://bscscan.com/address/0xCd2a1B3800Daa5aBBF71CfecEbe75Ed6d68cce4a"
+    },
+    {
+      "name": "TwoSidedMarket",
+      "role": "Non-upgradeable TwoSidedMarket Implementation (linked to Clearing + Orders, protocolId=1)",
+      "address": "0x7bc338D90Fb28d43ae1D6Fe8a9618809dAD245a0",
+      "deployTx": "0x17b8d0029d97cda3b753c0a047ecbbfbfd873e1387c00bd00d41b984d2c44af6",
+      "blockNumber": 142767351,
+      "gasUsed": 2993940,
+      "effectiveGasPriceWei": "60000000",
+      "confidentialProtocolId": 1,
+      "sourcifyMatch": "match",
+      "sourcifyUrl": "https://repo.sourcify.dev/56/0x7bc338D90Fb28d43ae1D6Fe8a9618809dAD245a0",
+      "bscscanUrl": "https://bscscan.com/address/0x7bc338D90Fb28d43ae1D6Fe8a9618809dAD245a0"
+    }
+  ],
+  "liveDepositAndWrapProof": {
+    "txHash": "0x58d3ce76d696668a40e5f707470d1742c37553d17b7e615030156df3af5c7f17",
+    "blockNumber": 142767347,
+    "blockTimestampUtc": "2027-01-01T14:27:15Z",
+    "gasUsed": 362920,
+    "effectiveGasPriceWei": "60000000",
+    "valueWei": "100000000000000",
+    "valueBnb": "0.0001",
+    "mintedLots": 100,
+    "recipient": "0x6cF92ad49e62FB38fFE30491ca3b67Cfa44C9c38",
+    "mintedEuint64Handle": "0x9beff4dd8c799be2b4fcf61b07600510521e0b6d37ff00000000000000380500",
+    "wbnbBackingWei": "100000000000000",
+    "aclChecks": {
+      "isAllowedDeployer": true,
+      "persistAllowedDeployer": true,
+      "persistAllowedCWbnb": true,
+      "persistAllowedStranger": false
+    },
+    "bscscanUrl": "https://bscscan.com/tx/0x58d3ce76d696668a40e5f707470d1742c37553d17b7e615030156df3af5c7f17"
+  },
+  "gasAccounting": {
+    "totalDeployAndWrapGasUsed": 9340033,
+    "effectiveGasPriceGwei": "0.06",
+    "deployAndWrapGasCostBnb": "0.00056040198",
+    "wrappedBnb": "0.0001",
+    "sweepTxHash": "0x37b7d5d7553bee7e6753aca19196528b6cd15a92691838ae24db250193fc3e5a",
+    "sweepBlockNumber": 142767612,
+    "sweptBackBnb": "0.00233833802",
+    "deployerFinalBalanceBnb": "0"
+  }
+}

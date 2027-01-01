@@ -6,16 +6,23 @@
 - Optional Chain-97 Guest Gas Faucet Worker: https://callbook-faucet.sidecoo.com/health
 - Agent Skill Instructions: https://callbook.sidecoo.com/skill.md
 - Demo Video: https://youtu.be/y6HipREjQpE
+- Break-In 2.0 Audit (888 sealed handles / 0 opened + 78/78 public control fields): https://github.com/sidecoo/callbook-exchange/blob/main/docs/BREAKIN.md
 - Forensic Trace Report: https://github.com/sidecoo/callbook-exchange/blob/main/docs/FORENSIC-TRACE-REPORT.md
-- Source Code: https://github.com/sidecoo/callbook-exchange (6/6 contracts dual-verified on Sourcify & BscScan Testnet)
-- Network: BSC Testnet (chainId 97)
-- Status: Unaudited testnet software (BSC Testnet, chainId 97; not deployed on mainnet)
+- Mainnet Readiness & Live Chain-56 Ledger: https://github.com/sidecoo/callbook-exchange/blob/main/docs/MAINNET-READINESS.md · https://github.com/sidecoo/callbook-exchange/blob/main/docs/live-v7-bsc-mainnet-chain56.json
+- Source Code: https://github.com/sidecoo/callbook-exchange (6/6 dual-verified on Chain 97 Sourcify & BscScan Testnet; 4/4 Sourcify-verified live on Chain 56 BSC Mainnet)
+- Networks: BSC Testnet (chainId 97, full live settlement) + BSC Mainnet (chainId 56, live base contracts + depositAndWrap proof)
+- Status: Unaudited software. Full trading markets run on BSC Testnet (chainId 97). Base FHEVM contracts (Clearing, Orders, ConfidentialWBNB, TwoSidedMarket impl) are live & 4/4 Sourcify-verified on BSC Mainnet (chainId 56, protocolId 1) with a real depositAndWrap(0.0001 BNB) proof against Zama's live Chain-56 ACL v0.5.0 / FHEVMExecutor v0.6.0 / KMSVerifier v0.4.0 / HCULimit v0.5.0. Honest scope: Zama has not publicly announced BNB Mainnet launch yet (relayer.mainnet.zama.org returns HTTP 403 pending launch-partner API key requested via developer@zama.org), so MarketFactory remains fail-closed pending official QUOTE_TOKEN.
 - Privacy Boundary: Order size (q), limit price (L), non-boundary book levels, and receipts are FHE-encrypted; wallet addresses, buy/sell side, submission timestamps, ERC-20 wrap/unwrap amounts, and the 6-field post-clearing tuple (ok, k*, T, buyersRationed, A_p, A_lvl) are public by design (see THREAT-MODEL.md & visibility.json)
-- TwoSidedMarket (cWBNB/cUSDCMock): 0xD0D4DEa970Ff4a908A964d094aCf84D79840301E
-- CallbookComplianceAttester v2 (1-bit best-execution & fill-threshold plugin bound to immutable MARKET=0xD0D4...301E, Sourcify exact_match; supersedes v1 0xb4BC7d80c0E34eAF90e5FbD5743A02F3840412Ce): 0xf8806a8F6fE0eA464FE9638b9d53716Cb1240FAa
-- ConfidentialWBNB (cWBNB): 0xA4F5dD56813f1AC0d1382cFBB8f298714e2031D4
-- MarketFactory: 0x5F10600E297839cC0BeCDF0e7730ec65aC602c2c
-- Official Zama cUSDCMock: 0xbD875FBC6048461f703691793049Da082CeF9e78 (ConfidentialTokenWrappersRegistry verified = true)
-- Zama BNB_ACL_HOST: 0x9Adac873Ae2f737AF011f0778305Cff0B220ac36 (supports permanent per-order disclose() and revocable contract-scoped delegateForUserDecryption / revokeDelegationForUserDecryption)
-- Zama ConfidentialTokenWrappersRegistry: 0x84c5B9669b1BA109D31096c64AFEF1473Ac4Db43
+- [Chain 97] TwoSidedMarket (cWBNB/cUSDCMock): 0xD0D4DEa970Ff4a908A964d094aCf84D79840301E
+- [Chain 97] CallbookComplianceAttester v2 (1-bit best-execution & fill-threshold plugin bound to immutable MARKET=0xD0D4...301E, Sourcify exact_match; supersedes v1 0xb4BC7d80c0E34eAF90e5FbD5743A02F3840412Ce): 0xf8806a8F6fE0eA464FE9638b9d53716Cb1240FAa
+- [Chain 97] ConfidentialWBNB (cWBNB): 0xA4F5dD56813f1AC0d1382cFBB8f298714e2031D4
+- [Chain 97] MarketFactory: 0x5F10600E297839cC0BeCDF0e7730ec65aC602c2c
+- [Chain 97] Official Zama cUSDCMock: 0xbD875FBC6048461f703691793049Da082CeF9e78 (ConfidentialTokenWrappersRegistry verified = true)
+- [Chain 97] Zama BNB_ACL_HOST: 0x9Adac873Ae2f737AF011f0778305Cff0B220ac36 (permanent disclose() + revocable delegateForUserDecryption / revokeDelegationForUserDecryption)
+- [Chain 97] Zama ConfidentialTokenWrappersRegistry: 0x84c5B9669b1BA109D31096c64AFEF1473Ac4Db43
+- [Chain 56 BSC Mainnet] ConfidentialWBNB (cWBNB, protocolId=1, underlying=WBNB 0xbb4C...095c, Sourcify match): 0xCd2a1B3800Daa5aBBF71CfecEbe75Ed6d68cce4a (https://repo.sourcify.dev/56/0xCd2a1B3800Daa5aBBF71CfecEbe75Ed6d68cce4a)
+- [Chain 56 BSC Mainnet] TwoSidedMarket Implementation (protocolId=1, Sourcify match): 0x7bc338D90Fb28d43ae1D6Fe8a9618809dAD245a0 (https://repo.sourcify.dev/56/0x7bc338D90Fb28d43ae1D6Fe8a9618809dAD245a0)
+- [Chain 56 BSC Mainnet] Clearing Library (CREATE2, Sourcify match): 0x4A8535B6B889F232a15049FE550B79c085032494 (https://repo.sourcify.dev/56/0x4A8535B6B889F232a15049FE550B79c085032494)
+- [Chain 56 BSC Mainnet] Orders Library (CREATE2, Sourcify match): 0x2F5E5eC0241a5269a1DAA32423005858BE58d912 (https://repo.sourcify.dev/56/0x2F5E5eC0241a5269a1DAA32423005858BE58d912)
+- [Chain 56 BSC Mainnet] Live depositAndWrap(0.0001 BNB) Proof Tx: 0x58d3ce76d696668a40e5f707470d1742c37553d17b7e615030156df3af5c7f17 (Block 142767347, gas 362920, minted euint64 handle 0x9beff4dd8c799be2b4fcf61b07600510521e0b6d37ff00000000000000380500, Chain-56 ACL isAllowed=true, stranger=false)
 - Audit Sub-Ledger Reconciliation: goldsky/pipeline.yaml (Goldsky Turbo zama.decrypted_transfers v1.0.0, chain_id 97)

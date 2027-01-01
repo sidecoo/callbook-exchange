@@ -12,6 +12,7 @@ import { LiveBreakInProbe } from "../components/LiveBreakInProbe";
 import { LiveProofExplorer } from "../components/LiveProofExplorer";
 import {
   ACL_HOST_ABI,
+  CHAIN_56_ADDRESSES,
   CHAIN_97_ADDRESSES,
   COMPLIANCE_ATTESTER_ABI,
   CONFIDENTIAL_WBNB_ABI,
@@ -30,6 +31,7 @@ import {
 import { RECORDED_24_BATCHES, verifyConservation } from "../data/batches24";
 import { getPeakHcuMetrics, HCU_LIMITS, PRODUCTION_HCU_MEASUREMENTS } from "../data/hcu";
 import { LIVE_CHAIN_97_PROOFS } from "../data/liveProofs";
+import { CHAIN_56_LIVE_DEPLOYMENT } from "../data/readiness";
 import {
   classifyFactForActor,
   isCiphertextProtectedFact,
@@ -1049,5 +1051,37 @@ describe("V7 Free Wave + Chain-56 Readiness (Multi-RPC, Break-In 2.0, Guest Sell
     expect(fs.existsSync(path.join(REPO_ROOT, "scripts/break-in-all.mjs"))).toBe(true);
     expect(fs.existsSync(path.join(REPO_ROOT, "contracts/script/DeployBscMainnet.s.sol"))).toBe(true);
     expect(fs.existsSync(path.join(REPO_ROOT, "contracts/test/MainnetFork.t.sol"))).toBe(true);
+  });
+
+  it("surfaces live BSC Mainnet (Chain 56) Zama FHEVM deployment, 4/4 Sourcify links, depositAndWrap proof, and honest HTTP 403 relayer framing", () => {
+    expect(CHAIN_56_LIVE_DEPLOYMENT.chainId).toBe(56);
+    expect(CHAIN_56_LIVE_DEPLOYMENT.protocolId).toBe(1);
+    expect(CHAIN_56_LIVE_DEPLOYMENT.contracts).toHaveLength(4);
+    expect(CHAIN_56_ADDRESSES.ConfidentialWBNB).toBe("0xCd2a1B3800Daa5aBBF71CfecEbe75Ed6d68cce4a");
+    expect(CHAIN_56_ADDRESSES.TwoSidedMarketImpl).toBe("0x7bc338D90Fb28d43ae1D6Fe8a9618809dAD245a0");
+    expect(CHAIN_56_ADDRESSES.ClearingLibrary).toBe("0x4A8535B6B889F232a15049FE550B79c085032494");
+    expect(CHAIN_56_ADDRESSES.OrdersLibrary).toBe("0x2F5E5eC0241a5269a1DAA32423005858BE58d912");
+
+    render(<ArchitectureProofBand />);
+
+    expect(screen.getByText(/LIVE ON BSC MAINNET \(CHAIN 56\) · 4\/4 SOURCIFY VERIFIED/i)).toBeInTheDocument();
+    expect(screen.getByText(/isAllowed\(deployer\) = true/i)).toBeInTheDocument();
+    expect(screen.getByText(/relayer\.mainnet\.zama\.org currently returns HTTP 403/i)).toBeInTheDocument();
+    expect(screen.getByText(/developer@zama\.org/i)).toBeInTheDocument();
+
+    const links = screen.getAllByRole("link").map((a) => a.getAttribute("href") || "");
+    expect(links).toContain("https://bscscan.com/tx/0x58d3ce76d696668a40e5f707470d1742c37553d17b7e615030156df3af5c7f17");
+    for (const c of CHAIN_56_LIVE_DEPLOYMENT.contracts) {
+      expect(links).toContain(c.bscscanUrl);
+      expect(links).toContain(c.sourcifyUrl);
+    }
+
+    const chain56Json = JSON.parse(
+      fs.readFileSync(path.join(REPO_ROOT, "docs/live-v7-bsc-mainnet-chain56.json"), "utf8"),
+    );
+    expect(chain56Json.chainId).toBe(56);
+    expect(chain56Json.deployedContracts).toHaveLength(4);
+    expect(chain56Json.liveDepositAndWrapProof.aclChecks.isAllowedDeployer).toBe(true);
+    expect(chain56Json.liveDepositAndWrapProof.aclChecks.persistAllowedStranger).toBe(false);
   });
 });
