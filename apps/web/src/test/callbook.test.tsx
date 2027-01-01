@@ -447,7 +447,7 @@ describe("Repo Artifacts, Copy Hygiene & End-to-End 4-Tab v6 UI Rendering", () =
     expect(isCiphertextProtectedFact(ipFact!)).toBe(false);
   });
 
-  it("contains zero AI-slop clichés, zero stale duration tags, zero 'Click Refresh' placeholders, and zero third-party trackers", () => {
+  it("contains zero marketing clichés, zero stale duration tags, zero 'Click Refresh' placeholders, and zero third-party trackers", () => {
     const srcDir = path.join(WEB_ROOT, "src");
     const files: string[] = [];
     const walk = (dir: string) => {
