@@ -67,15 +67,15 @@ export function LiveBreakInProbe({ compact = false, onJumpToProofs }: LiveBreakI
         <div>
           <span className="badge badge-ask mono">BREAK-IN 2.0 · LIVE ADVERSARIAL PROBE · ZERO WALLET</span>
           <h2 style={{ marginTop: "6px" }}>
-            888 Sealed Values · 0 Opened — Try to Break Into Order #{disclosure.orderId} Live
+            888 Unauthorized Ciphertext Read Attempts Rejected by ACL — Test Order #{disclosure.orderId} Live
           </h2>
           <p className="panel-subcopy">
-            Exhaustive Chain-97 sweep (<code>npm run break-in:all</code>) probed all{" "}
-            <strong>888 unique sealed order handles</strong> across 95 live orders with{" "}
-            <strong>0 opened</strong> on <code>BNB_ACL_HOST</code> &amp; Zama Relayer v2, while a positive{" "}
+            Exhaustive Chain-97 sweep (<code>npm run break-in:all</code>) recorded{" "}
+            <strong>888 unauthorized ciphertext read attempts rejected by ACL</strong> across 95 live orders (0 opened
+            on <code>BNB_ACL_HOST</code> &amp; Zama Relayer v2), while a positive{" "}
             <strong>control group of 78/78 settled clearing fields</strong> (13 batches &times; 6 fields, including
             Order #{disclosure.orderId}&apos;s Batch #{disclosure.batchId}) decrypted <strong>100% bit-exact</strong> —
-            proving ACL denial is real, not a broken endpoint. Click below to run a fresh random zero-auth attack live.
+            proving ACL denial is enforced, not a broken endpoint. Click below to run a fresh zero-auth attack live.
           </p>
         </div>
         <div className="breakin-head-actions">
@@ -110,8 +110,8 @@ export function LiveBreakInProbe({ compact = false, onJumpToProofs }: LiveBreakI
       {/* Break-In 2.0 Exhaustive Market Audit & Control Group Strip */}
       <div className="breakin-control-strip mono" aria-label="Full-market Break-In 2.0 audit and control group summary">
         <div className="breakin-stat-pill stat-denied">
-          <span className="muted-label">Sealed Order Ciphertexts (95 Orders)</span>
-          <strong className="text-ask">888 probed · 0 opened</strong>
+          <span className="muted-label">Unauthorized Read Attempts (95 Live Orders)</span>
+          <strong className="text-ask">888 rejected by ACL (0 opened)</strong>
           <span className="muted-inline">18/18 Relayer v2 chunks HTTP 400 not_allowed_on_host_acl</span>
         </div>
         <div className="breakin-stat-pill stat-control">
@@ -177,14 +177,25 @@ export function LiveBreakInProbe({ compact = false, onJumpToProofs }: LiveBreakI
         </div>
       )}
 
-      {result && (
+      {result && (() => {
+        const relayerReached =
+          result.relayer.httpStatus > 0 && result.relayer.errorLabel !== "poll_timeout";
+        return (
         <div className="breakin-grid" role="status" style={{ marginTop: "12px" }}>
           {/* LEFT: Live Unauthorized Break-In Result */}
           <article className="crack-card crack-v5" aria-label="Unauthorized attacker probe verdict">
             <div className="crack-card-head">
               <div>
-                <span className="badge badge-ask">ATTACK REFUSED LIVE · {result.totalElapsedMs} ms</span>
-                <h3>Random Zero-Auth Wallet Rejected by ACL &amp; Relayer v2</h3>
+                <span className={relayerReached ? "badge badge-ask" : "badge badge-gold"}>
+                  {relayerReached
+                    ? `ATTACK REFUSED LIVE · ${result.totalElapsedMs} ms`
+                    : `ON-CHAIN ACL DENIED · RELAYER UNREACHABLE · ${result.totalElapsedMs} ms`}
+                </span>
+                <h3>
+                  {relayerReached
+                    ? "Random Zero-Auth Wallet Rejected by ACL & Relayer v2"
+                    : "On-Chain ACL Denied (Relayer v2 Unreachable — Degraded Check)"}
+                </h3>
               </div>
               <span className="mono muted-inline">Chain 97 + Gateway 10901</span>
             </div>
@@ -240,11 +251,17 @@ export function LiveBreakInProbe({ compact = false, onJumpToProofs }: LiveBreakI
                 <strong>
                   Zama Relayer v2 Live Response (<code>POST /v2/user-decrypt</code>)
                 </strong>
-                <span className="badge badge-ask">
-                  {result.relayer.httpStatus > 0 ? `HTTP ${result.relayer.httpStatus}` : "NETWORK"} ·{" "}
+                <span className={relayerReached ? "badge badge-ask" : "badge badge-gold"}>
+                  {result.relayer.httpStatus > 0 ? `HTTP ${result.relayer.httpStatus}` : "UNREACHABLE"} ·{" "}
                   {result.relayer.elapsedMs} ms
                 </span>
               </div>
+              {!relayerReached && (
+                <div className="muted-inline">
+                  Degraded check: Zama Relayer v2 could not be reached from this browser session; on-chain{" "}
+                  <code>BNB_ACL_HOST.persistAllowed()</code> above still returned <code>false</code> for all 3 handles.
+                </div>
+              )}
               <div className="muted-inline">
                 Endpoint: <code>{result.relayer.endpoint}</code>
                 {result.relayer.jobId && (
@@ -379,7 +396,8 @@ export function LiveBreakInProbe({ compact = false, onJumpToProofs }: LiveBreakI
             </div>
           </article>
         </div>
-      )}
+        );
+      })()}
     </section>
   );
 }

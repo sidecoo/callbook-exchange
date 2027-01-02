@@ -45,6 +45,8 @@ export function App() {
   const [liveFheSdkStatus, setLiveFheSdkStatus] = useState<LiveFheSdkStatus>("unloaded");
   const [liveFheSdkError, setLiveFheSdkError] = useState<string | null>(null);
   const [fhePreloaded, setFhePreloaded] = useState<boolean>(false);
+  const [techDrawerOpen, setTechDrawerOpen] = useState<boolean>(false);
+  const techDrawerRef = useRef<HTMLDetailsElement | null>(null);
   const fheInitPromiseRef = useRef<Promise<BrowserFheSession | null> | null>(null);
   const fheSessionRef = useRef<BrowserFheSession | null>(null);
   const tabRefs = useRef<Record<TabId, HTMLButtonElement | null>>({
@@ -279,6 +281,16 @@ export function App() {
     }
   };
 
+  const handleOpenTechDrawer = () => {
+    setTechDrawerOpen(true);
+    window.requestAnimationFrame(() => {
+      const el = techDrawerRef.current;
+      if (el && typeof el.scrollIntoView === "function") {
+        el.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+    });
+  };
+
   const handleConnectWallet = async () => {
     setWalletError(null);
     try {
@@ -359,9 +371,35 @@ export function App() {
                 onEnsureFheSession={handleEnsureZeroWalletFheSession}
                 onJumpToCrackIt={() => handleSelectTab("crack")}
                 onJumpToProofs={() => handleSelectTab("proofs")}
+                onOpenTechDrawer={handleOpenTechDrawer}
+                onSwitchToReplay={() => setMode("replay")}
               />
               <LiveBreakInProbe compact={true} onJumpToProofs={() => handleSelectTab("proofs")} />
-              <ArchitectureProofBand />
+              <details
+                ref={techDrawerRef}
+                id="bsc-mainnet-proof"
+                className="tech-drawer"
+                open={techDrawerOpen}
+                onToggle={(e) => setTechDrawerOpen(e.currentTarget.open)}
+              >
+                <summary className="tech-drawer-summary">
+                  <span className="tech-drawer-summary-copy">
+                    <span className="tech-drawer-title">
+                      Layer 2 · Technical Deployment Proofs, Architecture Specs &amp; BSC Mainnet (Chain 56)
+                    </span>
+                    <span className="tech-drawer-sub mono">
+                      Deployed and verified on BSC Mainnet (Chain 56, 4/4 Sourcify + live euint64 wrap); interactive
+                      sealed-order trading runs on BSC Testnet (Chain 97).
+                    </span>
+                  </span>
+                  <span className="badge badge-neutral mono tech-drawer-pill">
+                    {techDrawerOpen ? "Hide Specs & Chain-56 Tables" : "Inspect 4/4 Chain-56 & Specs"}
+                  </span>
+                </summary>
+                <div className="tech-drawer-body">
+                  <ArchitectureProofBand />
+                </div>
+              </details>
               <CrackThisOrder compact={true} onOpenFullChallenge={() => handleSelectTab("crack")} />
               <TradingDesk
                 mode={mode}

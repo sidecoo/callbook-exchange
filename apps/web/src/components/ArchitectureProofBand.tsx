@@ -179,7 +179,7 @@ export function ArchitectureProofBand() {
 
       {/* LIVE BSC MAINNET (CHAIN 56) ZAMA FHEVM DEPLOYMENT & depositAndWrap PROOF */}
       <article
-        id="bsc-mainnet-proof"
+        id="bsc-mainnet-proof-card"
         className="mainnet-live-card"
         aria-label="BSC Mainnet Chain 56 live Zama FHEVM deployment and depositAndWrap proof"
       >
@@ -192,9 +192,10 @@ export function ArchitectureProofBand() {
               BSC Mainnet (Chain 56) Zama FHEVM Base Deployment &amp; Live <code>depositAndWrap</code> Proof
             </h3>
             <p className="panel-subcopy">
-              Deployed directly on BNB Smart Chain Mainnet (blocks <code>{live56.blockRange}</code>,{" "}
-              <code>{live56.totalGasUsed.toLocaleString()}</code> gas @ {live56.gasPriceGwei} gwei ={" "}
-              <code>{live56.gasCostBnb}</code>) against Zama&apos;s live Chain-56{" "}
+              Deployed and verified on BSC Mainnet (Chain 56, 4/4 Sourcify + live <code>euint64</code> wrap);
+              interactive sealed-order trading runs on BSC Testnet (Chain 97). Base contracts deployed on blocks{" "}
+              <code>{live56.blockRange}</code> (<code>{live56.totalGasUsed.toLocaleString()}</code> gas @{" "}
+              {live56.gasPriceGwei} gwei = <code>{live56.gasCostBnb}</code>) against Zama&apos;s live Chain-56{" "}
               <code>{live56.zamaHostStack.acl.version}</code>,{" "}
               <code>{live56.zamaHostStack.executor.version}</code>,{" "}
               <code>{live56.zamaHostStack.kmsVerifier.version}</code> ({live56.zamaHostStack.kmsVerifier.quorum} quorum),

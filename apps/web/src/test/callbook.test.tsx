@@ -473,6 +473,7 @@ describe("Repo Artifacts, Copy Hygiene & End-to-End 4-Tab v6 UI Rendering", () =
       /Demo Video \(1:22\)/i,
       /google-analytics|googletagmanager|mixpanel|segment\.com|fonts\.googleapis/i,
       /\b(blindcross|oblivionpool|quietstrike|basaltcredit)\b/i,
+      /全場唯一主網|only mainnet zama exchange|888\s*密文零破解|zero cracked/i,
     ];
     for (const file of files) {
       const content = fs.readFileSync(file, "utf8");
@@ -480,6 +481,9 @@ describe("Repo Artifacts, Copy Hygiene & End-to-End 4-Tab v6 UI Rendering", () =
         expect(content, `Forbidden pattern ${rx} found in ${file}`).not.toMatch(rx);
       }
     }
+
+    const readme = fs.readFileSync(path.join(REPO_ROOT, "README.md"), "utf8");
+    expect(readme).not.toMatch(/全場唯一主網|only mainnet zama exchange|888\s*密文零破解|zero cracked/i);
 
     const evText = fs.readFileSync(path.join(REPO_ROOT, "evidence.json"), "utf8");
     expect(evText).not.toMatch(/1 external BUY/i);
@@ -1083,5 +1087,122 @@ describe("V7 Free Wave + Chain-56 Readiness (Multi-RPC, Break-In 2.0, Guest Sell
     expect(chain56Json.deployedContracts).toHaveLength(4);
     expect(chain56Json.liveDepositAndWrapProof.aclChecks.isAllowedDeployer).toBe(true);
     expect(chain56Json.liveDepositAndWrapProof.aclChecks.persistAllowedStranger).toBe(false);
+  });
+
+  it("enforces Hero 15-second clarity, strict Mainnet/Testnet copy honesty, exact 888 ACL wording, and Layer 2 collapsible deployment drawer", () => {
+    render(<App />);
+
+    expect(
+      screen.getAllByText(/888 unauthorized ciphertext read attempts rejected by ACL/i).length,
+    ).toBeGreaterThanOrEqual(2);
+    expect(
+      screen.getAllByText(
+        /Deployed and verified on BSC Mainnet \(Chain 56, 4\/4 Sourcify \+ live euint64 wrap\); interactive sealed-order trading runs on BSC Testnet \(Chain 97\)/i,
+      ).length,
+    ).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText(/Wallet-Free Sealed Bidding — Try in 30s/i)).toBeInTheDocument();
+
+    // Dense technical deployment specs live in Layer 2 collapsed <details> drawer by default
+    const drawer = document.getElementById("bsc-mainnet-proof") as HTMLDetailsElement | null;
+    expect(drawer).not.toBeNull();
+    expect(drawer?.open).toBe(false);
+
+    // Clicking Hero Layer 2 link opens the drawer
+    fireEvent.click(screen.getByRole("button", { name: /Chain-56 Deployment & Specs \(Layer 2\)/i }));
+    expect(drawer?.open).toBe(true);
+  });
+
+  it("degrades honestly when Zama Relayer v2 is unreachable during LiveBreakInProbe or when guest faucet is unavailable", async () => {
+    vi.spyOn(walletLib, "runLiveRelayerBreakInProbe").mockResolvedValue({
+      orderId: 5,
+      attackerAddress: "0x919FbAFF4c16FA570de0029b0d9BAad313A0fb20",
+      marketAddress: CHAIN_97_ADDRESSES.TwoSidedMarket as `0x${string}`,
+      aclHostAddress: CHAIN_97_ADDRESSES.BNB_ACL_HOST as `0x${string}`,
+      aclElapsedMs: 180,
+      aclChecks: [
+        {
+          field: "fill",
+          label: "Encrypted Fill (euint64)",
+          handle: LIVE_CHAIN_97_PROOFS.disclosure!.handles.fill,
+          persistAllowed: false,
+        },
+        {
+          field: "limit",
+          label: "Encrypted Limit (euint8)",
+          handle: LIVE_CHAIN_97_PROOFS.disclosure!.handles.limit,
+          persistAllowed: false,
+        },
+        {
+          field: "q",
+          label: "Encrypted Size q (euint64)",
+          handle: LIVE_CHAIN_97_PROOFS.disclosure!.handles.q,
+          persistAllowed: false,
+        },
+      ],
+      relayer: {
+        endpoint: "https://relayer.testnet.zama.org/v2/user-decrypt",
+        httpStatus: 0,
+        jobId: null,
+        requestId: null,
+        errorLabel: "network_error",
+        rawMessage: "Relayer HTTP request failed (Failed to fetch); on-chain BNB_ACL_HOST.persistAllowed already returned false.",
+        elapsedMs: 120,
+      },
+      attesterContrast: {
+        attesterAddress: CHAIN_97_ADDRESSES.CallbookComplianceAttester as `0x${string}`,
+        boundMarket: CHAIN_97_ADDRESSES.TwoSidedMarket as `0x${string}`,
+        marketMatchesCanonical: true,
+        verifierAddress: LIVE_CHAIN_97_PROOFS.complianceAttester.verifier,
+        bestExecHandle: LIVE_CHAIN_97_PROOFS.complianceAttester.bestExecution.passedHandle,
+        verifierAllowedOn1Bit: true,
+        verifierAllowedOnRawFill: false,
+        verifierAllowedOnRawLimit: false,
+        attackerAllowedOn1Bit: false,
+      },
+      totalElapsedMs: 300,
+    });
+
+    render(<LiveBreakInProbe />);
+    fireEvent.click(
+      screen.getByRole("button", { name: /Try to Break Into Order #5 \(Live Zama ACL \+ Relayer Probe\)/i }),
+    );
+    expect(await screen.findByText(/ON-CHAIN ACL DENIED · RELAYER UNREACHABLE/i)).toBeInTheDocument();
+    expect(screen.getByText(/On-Chain ACL Denied \(Relayer v2 Unreachable — Degraded Check\)/i)).toBeInTheDocument();
+
+    // Guest faucet unreachable -> honestly falls back to local browser WASM FHE encryption (0 tx)
+    vi.spyOn(globalThis, "fetch").mockRejectedValueOnce(new Error("faucet offline"));
+    const fakeSession: BrowserFheSession = {
+      sdkVersion: "@zama-fhe/sdk@3.9.2",
+      chainId: 97,
+      relayerUrl: "https://relayer.testnet.zama.org",
+      signerAddress: null,
+      initMs: 250,
+      usedCachedKey: true,
+      encryptOrder: vi.fn(async ({ lots, limitLevel }) => ({
+        encryptedQuantity: `0x${String(lots).padStart(64, "a")}` as `0x${string}`,
+        encryptedLimit: `0x${String(limitLevel).padStart(64, "b")}` as `0x${string}`,
+        inputProof: `0x${"cd".repeat(260)}` as `0x${string}`,
+        encryptMs: 640,
+      })),
+      publicDecrypt: vi.fn(),
+      userDecryptHandles: vi.fn(),
+      clearPermits: vi.fn(async () => undefined),
+      dispose: vi.fn(),
+    };
+
+    render(
+      <GuestTradeSandbox
+        fheSession={fakeSession}
+        liveFheSdkStatus="ready"
+        fhePreloaded={true}
+        onEnsureFheSession={async () => fakeSession}
+        onJumpToCrackIt={() => {}}
+        onJumpToProofs={() => {}}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /Place a Real Sealed Buy \(No Wallet · 30s\)/i }));
+    expect(await screen.findByText(/Chain-97 guest gas faucet unreachable or rate-limited/i)).toBeInTheDocument();
+    expect(screen.getByText("640 ms")).toBeInTheDocument();
   });
 });

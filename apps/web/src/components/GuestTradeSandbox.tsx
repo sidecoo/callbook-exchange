@@ -123,6 +123,8 @@ interface GuestTradeSandboxProps {
   onEnsureFheSession: () => Promise<BrowserFheSession>;
   onJumpToCrackIt: () => void;
   onJumpToProofs: () => void;
+  onOpenTechDrawer?: () => void;
+  onSwitchToReplay?: () => void;
   onLiveInfraLoaded?: (status: LiveInfrastructureStatus) => void;
 }
 
@@ -186,6 +188,8 @@ export function GuestTradeSandbox({
   onEnsureFheSession,
   onJumpToCrackIt,
   onJumpToProofs,
+  onOpenTechDrawer,
+  onSwitchToReplay,
   onLiveInfraLoaded,
 }: GuestTradeSandboxProps) {
   const proof = LIVE_CHAIN_97_PROOFS;
@@ -395,7 +399,10 @@ export function GuestTradeSandbox({
     try {
       await runLocalSampleEncryption(`Local browser FHE ${guestSide.toUpperCase()} encryption preview (no wallet or gas needed).`);
     } catch (err) {
-      setStatusMessage(err instanceof Error ? err.message : "Browser encryption failed.");
+      const detail = err instanceof Error ? err.message : "Browser encryption failed.";
+      setStatusMessage(
+        `Degraded: Zama Testnet FHE key/relayer setup unavailable (${detail}). No ciphertext was fabricated — retry or switch to Recorded 24-Batch Replay.`
+      );
     } finally {
       setBusy(false);
     }
@@ -497,10 +504,17 @@ export function GuestTradeSandbox({
       } catch (faucetErr) {
         const reason =
           faucetErr instanceof Error
-            ? `Testnet gas faucet unavailable (${faucetErr.message}) — fell back to real local browser FHE encryption.`
-            : "Testnet gas faucet unavailable — fell back to real local browser FHE encryption.";
-        updateStep("faucet", "fallback", "Faucet paused/rate-limited -> running local encryption");
-        await runLocalSampleEncryption(reason);
+            ? `Chain-97 guest gas faucet unreachable or rate-limited (${faucetErr.message}) — fell back to local browser FHE encryption (0 tx broadcast).`
+            : "Chain-97 guest gas faucet unreachable or rate-limited — fell back to local browser FHE encryption (0 tx broadcast).";
+        updateStep("faucet", "fallback", "Faucet unavailable -> running local WASM encryption (0 tx)");
+        try {
+          await runLocalSampleEncryption(reason);
+        } catch (encErr) {
+          const encDetail = encErr instanceof Error ? encErr.message : "FHE key server unreachable.";
+          setStatusMessage(
+            `${reason} Local WASM FHE init also could not reach Zama Testnet keys (${encDetail}) — switch to Recorded 24-Batch Replay for offline verification.`
+          );
+        }
         setBusy(false);
         return;
       }
@@ -840,22 +854,26 @@ export function GuestTradeSandbox({
       <div className="hero-grid">
         <div className="hero-copy-col">
           <div className="hero-eyebrow mono">
-            SEALED UNIFORM-PRICE BATCH EXCHANGE · BNB SMART CHAIN (CHAIN 97) · LIVE ZAMA FHEVM
+            WALLET-FREE SEALED BIDDING (TRY IN 30S) · 60S BATCH AUCTIONS · ZAMA FHEVM
           </div>
           <h1 className="hero-title">Trade size without showing size. Try to break it.</h1>
           <p className="hero-lead">
-            Submit large BNB Chain orders into 60-second sealed batch auctions. Order sizes, limit prices, and
-            non-boundary depth stay encrypted on-chain through matching — everyone fills at one uniform clearing price
-            with zero dust while only you (or an authorized verifier) can decrypt your receipt.
+            Seal order size and limit price in browser WASM and clear at one uniform price with zero dust — try
+            wallet-free sealed bidding in 30 seconds while only you (or an authorized verifier) can decrypt your fill.
           </p>
 
-          {/* Above-the-Fold Break-In 2.0 + Live Improvement + Modeled Benchmark Strip */}
+          <p className="hero-scope-strip mono">
+            <strong>Network Scope:</strong> Deployed and verified on BSC Mainnet (Chain 56, 4/4 Sourcify + live{" "}
+            <code>euint64</code> wrap); interactive sealed-order trading runs on BSC Testnet (Chain 97).
+          </p>
+
+          {/* Above-the-Fold Break-In 2.0 ACL Audit + Live Improvement + Modeled Benchmark Strip */}
           <div className="hero-value-strip mono" aria-label="Verified cryptographic probe and execution outcomes">
             <div className="value-tile value-tile-breakin">
-              <span className="muted-label">Break-In 2.0 Full-Market Audit</span>
-              <strong className="text-ask">888 sealed values · 0 opened</strong>
+              <span className="muted-label">Break-In 2.0 ACL Audit (95 Live Orders)</span>
+              <strong className="text-ask">888 unauthorized ciphertext read attempts rejected by ACL</strong>
               <span className="muted-inline">
-                95 live orders denied ·{" "}
+                <span>888 sealed values · 0 opened</span> ·{" "}
                 <span className="text-bid">78/78 public control fields verified</span>
               </span>
             </div>
@@ -884,10 +902,12 @@ export function GuestTradeSandbox({
               disabled={busy}
               onClick={() => void handlePlaceRealSealedOrder()}
             >
-              {busy ? "Running Sealed Chain-97 Trade..." : `Place a Real Sealed ${guestSide === "buy" ? "Buy" : "Sell"} (No Wallet)`}
+              {busy
+                ? "Running Sealed Chain-97 Trade..."
+                : `Place a Real Sealed ${guestSide === "buy" ? "Buy" : "Sell"} (No Wallet · 30s)`}
             </button>
             <a href="#break-in-probe" className="btn btn-danger">
-              Break-In 2.0 Probe (888 Sealed · 0 Opened) &darr;
+              Break-In 2.0 Probe (888 Rejected by ACL) &darr;
             </a>
             <button
               type="button"
@@ -901,6 +921,21 @@ export function GuestTradeSandbox({
               Crack It &rarr;
             </button>
           </div>
+
+          {infraError && (
+            <div className="degraded-notice mono" role="status">
+              <strong>Chain-97 RPC Unreachable (Degraded View):</strong> Showing verified snapshot ladder prices. You
+              can still run local browser WASM encryption (0 tx) or inspect offline proofs.
+              {onSwitchToReplay && (
+                <>
+                  {" "}
+                  <button type="button" className="link-inline-btn mono" onClick={onSwitchToReplay}>
+                    Switch to Recorded 24-Batch Replay
+                  </button>
+                </>
+              )}
+            </div>
+          )}
 
           {/* Live Chain-97 Infrastructure Strip (Multicall3 batched + short cache) */}
           <div className="infra-strip mono" aria-label="Live Chain 97 infrastructure telemetry">
@@ -959,9 +994,15 @@ export function GuestTradeSandbox({
               </strong>
             </span>
             <span>·</span>
-            <a href="#bsc-mainnet-proof" className="footer-link mono">
-              BSC Mainnet (56) Live 4/4 Sourcify &darr;
-            </a>
+            {onOpenTechDrawer ? (
+              <button type="button" className="link-inline-btn mono" onClick={onOpenTechDrawer}>
+                Chain-56 Deployment &amp; Specs (Layer 2) &darr;
+              </button>
+            ) : (
+              <a href="#bsc-mainnet-proof" className="footer-link mono">
+                Chain-56 Deployment &amp; Specs (Layer 2) &darr;
+              </a>
+            )}
             <span>·</span>
             <button type="button" className="link-inline-btn mono" onClick={onJumpToProofs}>
               8-Probe ACL &amp; Proofs ↗
@@ -973,13 +1014,13 @@ export function GuestTradeSandbox({
         <div className="sample-encrypt-card" aria-label="1-Click Guest Sealed Order Sandbox">
           <div className="sample-card-head">
             <div>
-              <div className="sample-card-title">1-Click Live BSC Testnet Trade (No MetaMask)</div>
+              <div className="sample-card-title">Wallet-Free Sealed Bidding — Try in 30s (No MetaMask)</div>
               <div className="muted-inline">
                 Tab-local wallet · Chain-97 faucet gas · browser WASM encrypt · live Buy or Sell settlement + instant
                 break-in test on your own order.
               </div>
             </div>
-            <span className="badge badge-bid">LIVE CHAIN 97</span>
+            <span className="badge badge-bid">CHAIN 97 TESTNET</span>
           </div>
 
           {/* Buy / Sell Guest Side Toggle */}
